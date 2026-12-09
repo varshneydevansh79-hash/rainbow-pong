@@ -1,15 +1,82 @@
 
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Rainbow Pong</title>
+    <title>Rainbow Pong - Chaos Edition</title>
+    <link rel="stylesheet" href="style.css">
 </head>
-<body style="background:#101020;color:white;text-align:center;font-family:Arial;padding-top:100px">
-    <h1>🌈 Rainbow Pong</h1>
-    <h2>Website successfully connected!</h2>
-    <p>Multiplayer game coming soon.</p>
+<body>
+    <main id="app">
+        <section id="home-screen" class="screen">
+            <h1 class="rainbow-title">🌈 RAINBOW PONG</h1>
+            <p class="subtitle">CHAOS EDITION</p>
+
+            <div class="menu-rally">
+                <div class="mini-paddle left"></div>
+                <div class="mini-ball"></div>
+                <div class="mini-paddle right"></div>
+            </div>
+
+            <input id="nickname" maxlength="16"
+                   placeholder="Enter your nickname">
+
+            <div class="menu-buttons">
+                <button id="host-button">HOST PARTY</button>
+                <button id="join-button">JOIN PARTY</button>
+            </div>
+
+            <p id="home-message"></p>
+        </section>
+
+        <section id="lobby-screen" class="screen hidden">
+            <h1>PARTY LOBBY</h1>
+            <p>ROOM CODE</p>
+            <div id="room-code">------</div>
+
+            <input id="join-code" maxlength="6"
+                   placeholder="Enter room code">
+
+            <div id="player-list"></div>
+            <p id="lobby-message"></p>
+
+            <button id="start-button">START GAME</button>
+            <button id="leave-button">LEAVE PARTY</button>
+        </section>
+
+        <section id="style-screen" class="screen hidden">
+            <h1>CHOOSE YOUR GAME STYLE</h1>
+            <button id="normal-button">NORMAL MODE</button>
+            <button id="chaos-button">CHAOS MODE</button>
+            <button id="back-button">BACK</button>
+        </section>
+
+        <section id="game-screen" class="screen hidden">
+            <header class="game-header">
+                <span id="left-name">PLAYER 1</span>
+                <span id="score">0 - 0</span>
+                <span id="right-name">PLAYER 2</span>
+            </header>
+
+            <div id="mode-label">NORMAL</div>
+
+            <canvas id="game-canvas"
+                    width="800" height="500"></canvas>
+
+            <p id="game-hint"></p>
+            <button id="menu-button">MAIN MENU</button>
+        </section>
+
+        <section id="gameover-screen" class="screen hidden">
+            <h1 id="gameover-title">GAME OVER</h1>
+            <p id="final-score"></p>
+            <button id="play-again-button">PLAY AGAIN</button>
+            <button id="gameover-menu-button">MAIN MENU</button>
+        </section>
+    </main>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="game.js"></script>
 </body>
 </html>
