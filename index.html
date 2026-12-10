@@ -19,8 +19,11 @@
                 <div class="mini-paddle right"></div>
             </div>
 
-            <input id="nickname" maxlength="16"
-                   placeholder="Enter your nickname">
+            <input
+                id="nickname"
+                maxlength="16"
+                placeholder="Enter your nickname"
+            >
 
             <div class="menu-buttons">
                 <button id="host-button">HOST PARTY</button>
@@ -35,10 +38,14 @@
             <p>ROOM CODE</p>
             <div id="room-code">------</div>
 
-            <input id="join-code" maxlength="6"
-                   placeholder="Enter room code">
+            <input
+                id="join-code-input"
+                maxlength="6"
+                placeholder="Enter room code"
+            >
 
-            <div id="player-list"></div>
+            <ul id="player-list"></ul>
+
             <p id="lobby-message"></p>
 
             <button id="start-button">START GAME</button>
@@ -54,15 +61,18 @@
 
         <section id="game-screen" class="screen hidden">
             <header class="game-header">
-                <span id="left-name">PLAYER 1</span>
+                <span id="player1-name">PLAYER 1</span>
                 <span id="score">0 - 0</span>
-                <span id="right-name">PLAYER 2</span>
+                <span id="player2-name">PLAYER 2</span>
             </header>
 
             <div id="mode-label">NORMAL</div>
 
-            <canvas id="game-canvas"
-                    width="800" height="500"></canvas>
+            <canvas
+                id="game-canvas"
+                width="800"
+                height="500"
+            ></canvas>
 
             <p id="game-hint"></p>
             <button id="menu-button">MAIN MENU</button>
