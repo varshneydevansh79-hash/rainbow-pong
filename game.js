@@ -1,3 +1,4 @@
+
 /* RAINBOW PONG: CHAOS EDITION
    Browser multiplayer version
    Host simulates the game; guest sends controls.
@@ -9,38 +10,31 @@
   const SUPABASE_URL = 'https://tfkicssxhypdznspybzd.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_MJBhsMLTAaMj003OG0Nszw_ILXpIpDp';
 
-  const W = 800;
-  const H = 500;
-  const PW = 14;
-  const PH = 90;
-  const BALL = 16;
-  const BASE_SPEED = 6;
-  const PADDLE_SPEED = 7;
-  const AI_SPEED = 5.4;
-  const WIN = 7;
-  const FPS = 60;
+  const W = 800, H = 500;
+  const PW = 14, PH = 90, BALL = 16;
+  const BASE_SPEED = 6, PADDLE_SPEED = 7, AI_SPEED = 5.4;
+  const WIN = 7, FPS = 60;
 
   const MODES = [
-    'SPEED BALL',
-    'DONT HIT JUICE',
-    'FLAPPY BIRD',
-    'BIG BALLS',
-    'INVISIBLE WALL',
-    'MULTI-BALL',
-    'DODGEBALL',
-    'GRAVITY'
+    'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'GRAVITY'
   ];
 
   const $ = s => document.querySelector(s);
   const byId = id => document.getElementById(id);
-
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const rand = (a, b) => Math.random() * (b - a) + a;
   const choice = a => a[Math.floor(Math.random() * a.length)];
 
-  const client = window.supabase?.createClient
-    ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
-    : null;
+  let client = null;
+
+  try {
+    if (window.supabase?.createClient) {
+      client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+  } catch (error) {
+    console.error('Supabase initialization failed:', error);
+  }
 
   const ui = {
     home: byId('home-screen'),
@@ -57,7 +51,6 @@
     roomCode: byId('room-code'),
     playerList: byId('player-list'),
 
-    // These IDs are confirmed by your browser Console.
     hostBtn: byId('host-button'),
     joinBtn: byId('join-button'),
     startBtn: byId('start-button'),
@@ -79,12 +72,18 @@
     overScore: byId('final-score')
   };
 
-  if (!ui.canvas) {
-    console.error('Rainbow Pong: canvas element was not found.');
+  if (!ui.canvas || typeof ui.canvas.getContext !== 'function') {
+    console.error('Rainbow Pong: A canvas element with a valid 2D context is required.');
+    alert('The game canvas was not found. Check that index.html contains <canvas id="game-canvas">.');
     return;
   }
 
   const ctx = ui.canvas.getContext('2d');
+
+  if (!ctx) {
+    alert('Your browser could not create the game canvas.');
+    return;
+  }
 
   ui.canvas.width = W;
   ui.canvas.height = H;
@@ -108,22 +107,16 @@
     mouseY: H / 2,
     mouseActive: false,
 
-    localInput: {
-      up: false,
-      down: false
-    },
-
-    remoteInput: {
-      up: false,
-      down: false
-    },
+    localInput: { up: false, down: false },
+    remoteInput: { up: false, down: false },
 
     lastSync: 0,
-    pending: false
+    pending: false,
+    matchStarted: false
   };
 
   const hints = {
-    'NORMAL': 'Classic Pong. No special effects or random modes.',
+    NORMAL: 'Classic Pong. No special effects or random modes.',
     'SPEED BALL': 'Red fire zones boost ball speed!',
     'DONT HIT JUICE': "Don't hit Juice! Lose both hearts and your opponent scores.",
     'FLAPPY BIRD': 'Paddles float! Press W / Up or click to flap.',
@@ -131,20 +124,13 @@
     'INVISIBLE WALL': 'An invisible wall segment blocks part of the center line.',
     'MULTI-BALL': 'Two balls are live. Lose both hearts to concede a point.',
     'DODGEBALL': 'Dodge the green balls. Two hits concede a point.',
-    'GRAVITY': 'Gravity wells bend the ball toward their centers.'
+    GRAVITY: 'Gravity wells bend the ball toward their centers.'
   };
 
   function show(screen) {
-    for (const s of [
-      ui.home,
-      ui.lobby,
-      ui.style,
-      ui.game,
-      ui.over
-    ]) {
+    [ui.home, ui.lobby, ui.style, ui.game, ui.over].forEach(s => {
       if (s) s.classList.add('hidden');
-    }
-
+    });
     if (screen) screen.classList.remove('hidden');
   }
 
@@ -154,7 +140,7 @@
 
   function sayError(error) {
     const msg = error?.message || String(error || 'Something went wrong.');
-    console.error(msg);
+    console.error('Rainbow Pong:', error);
     alert(msg);
   }
 
@@ -169,38 +155,33 @@
   function setBusy(value) {
     app.pending = value;
 
-    for (const b of [
-      ui.hostBtn,
-      ui.joinBtn,
-      ui.startBtn,
-      ui.leaveBtn
-    ]) {
+    [ui.hostBtn, ui.joinBtn, ui.startBtn, ui.leaveBtn].forEach(b => {
       if (b) b.disabled = value;
-    }
+    });
   }
 
   async function ensureAuth() {
     if (!client) {
       throw new Error(
-        'Supabase did not load. Check the Supabase script in index.html.'
+        'Supabase did not load. Check that the Supabase JavaScript CDN script appears before game.js in index.html.'
       );
     }
 
-    const {
-      data: { session },
-      error: sessionError
-    } = await client.auth.getSession();
+    const { data: sessionData, error: sessionError } =
+      await client.auth.getSession();
 
     if (sessionError) throw sessionError;
 
-    if (session?.user) {
-      app.user = session.user;
+    if (sessionData.session?.user) {
+      app.user = sessionData.session.user;
     } else {
       const { data, error } = await client.auth.signInAnonymously();
-
       if (error) throw error;
-
       app.user = data.user;
+    }
+
+    if (!app.user) {
+      throw new Error('Could not create or retrieve your player account.');
     }
 
     let displayName = (app.nickname || username()).slice(0, 20);
@@ -208,10 +189,7 @@
     let { error: profileError } = await client
       .from('profiles')
       .upsert(
-        {
-          id: app.user.id,
-          username: displayName
-        },
+        { id: app.user.id, username: displayName },
         { onConflict: 'id' }
       );
 
@@ -222,10 +200,7 @@
       const retry = await client
         .from('profiles')
         .upsert(
-          {
-            id: app.user.id,
-            username: displayName
-          },
+          { id: app.user.id, username: displayName },
           { onConflict: 'id' }
         );
 
@@ -233,16 +208,11 @@
     }
 
     if (profileError) {
-      throw new Error(
-        'Could not save your player name: ' + profileError.message
-      );
+      throw new Error('Could not save your player name: ' + profileError.message);
     }
 
     app.nickname = displayName;
-
-    if (ui.nickname) {
-      ui.nickname.value = displayName;
-    }
+    if (ui.nickname) ui.nickname.value = displayName;
 
     return app.user;
   }
@@ -251,30 +221,63 @@
     return Math.random().toString(36).slice(2, 7).toUpperCase();
   }
 
+  // Register the two most important menu actions early.
+  // Function declarations below are hoisted, so these handlers can safely
+  // reference hostParty() and joinParty().
+  ui.hostBtn?.addEventListener('click', () => {
+    hostParty().catch(sayError);
+  });
+
+  ui.joinBtn?.addEventListener('click', () => {
+    joinParty().catch(sayError);
+  });
+
   async function hostParty() {
     if (app.pending) return;
 
     setBusy(true);
 
     try {
-      app.nickname = username();
+      if (app.room) {
+        throw new Error('You are already in a room. Leave it before hosting another.');
+      }
 
+      app.nickname = username();
       await ensureAuth();
 
-      const code = makeRoomCode();
+      let room = null;
+      let lastError = null;
 
-      const { data: room, error } = await client
-        .from('rooms')
-        .insert({
-          room_code: code,
-          host_id: app.user.id,
-          game_mode: 'normal',
-          status: 'waiting'
-        })
-        .select()
-        .single();
+      // Retry if a randomly generated room code happens to collide.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const code = makeRoomCode();
 
-      if (error) throw error;
+        const result = await client
+          .from('rooms')
+          .insert({
+            room_code: code,
+            host_id: app.user.id,
+            game_mode: 'normal',
+            status: 'waiting'
+          })
+          .select()
+          .single();
+
+        if (!result.error) {
+          room = result.data;
+          break;
+        }
+
+        lastError = result.error;
+
+        if (result.error.code !== '23505') {
+          throw result.error;
+        }
+      }
+
+      if (!room) {
+        throw lastError || new Error('Could not create a room. Try again.');
+      }
 
       const { error: memberError } = await client
         .from('room_players')
@@ -283,7 +286,10 @@
           player_id: app.user.id
         });
 
-      if (memberError) throw memberError;
+      if (memberError) {
+        await client.from('rooms').delete().eq('id', room.id);
+        throw memberError;
+      }
 
       const { error: stateError } = await client
         .from('game_states')
@@ -292,10 +298,16 @@
           state: { status: 'waiting' }
         });
 
-      if (stateError) throw stateError;
+      if (stateError) {
+        await client.from('room_players').delete().eq('room_id', room.id);
+        await client.from('rooms').delete().eq('id', room.id);
+        throw stateError;
+      }
 
       app.room = room;
       app.isHost = true;
+      app.matchStarted = false;
+      app.remoteInput = { up: false, down: false };
 
       app.roomPlayers = [{
         player_id: app.user.id,
@@ -306,8 +318,8 @@
       await refreshPlayers();
       renderLobby();
 
-    } catch (e) {
-      sayError(e);
+    } catch (error) {
+      sayError(error);
     } finally {
       setBusy(false);
     }
@@ -319,13 +331,14 @@
     setBusy(true);
 
     try {
-      app.nickname = username();
+      if (app.room) {
+        throw new Error('You are already in a room. Leave it before joining another.');
+      }
 
+      app.nickname = username();
       await ensureAuth();
 
-      const code = (
-        ui.roomCodeInput?.value || ''
-      ).trim().toUpperCase();
+      const code = (ui.roomCodeInput?.value || '').trim().toUpperCase();
 
       if (!code) {
         throw new Error('Enter a room code first.');
@@ -341,9 +354,7 @@
       if (error) throw error;
 
       if (!room) {
-        throw new Error(
-          'Room not found. Check the code or ask the host to create a new room.'
-        );
+        throw new Error('Room not found. Check the code or ask the host to create a new room.');
       }
 
       const { data: members, error: memberReadError } = await client
@@ -352,6 +363,10 @@
         .eq('room_id', room.id);
 
       if (memberReadError) throw memberReadError;
+
+      if ((members || []).some(p => p.player_id === app.user.id)) {
+        throw new Error('You are already in this room.');
+      }
 
       if ((members || []).length >= 2) {
         throw new Error('That room already has two players.');
@@ -368,88 +383,86 @@
 
       app.room = room;
       app.isHost = false;
+      app.matchStarted = false;
+      app.remoteInput = { up: false, down: false };
 
       await enterRoomChannel();
       await refreshPlayers();
       renderLobby();
 
-    } catch (e) {
-      sayError(e);
+    } catch (error) {
+      sayError(error);
     } finally {
       setBusy(false);
     }
   }
 
   async function enterRoomChannel() {
-    if (app.roomChannel) {
-      await client.removeChannel(app.roomChannel);
+    if (!client || !app.room) {
+      throw new Error('Cannot connect to the room right now.');
     }
 
-    app.roomChannel = client.channel(
+    if (app.roomChannel) {
+      await client.removeChannel(app.roomChannel);
+      app.roomChannel = null;
+    }
+
+    const channel = client.channel(
       'pong-room-' + app.room.id,
       { config: { broadcast: { ack: true } } }
     );
 
-    app.roomChannel.on(
-      'broadcast',
-      { event: 'flap' },
-      ({ payload }) => {
-        if (
-          app.isHost &&
-          payload?.playerId !== app.user?.id &&
-          app.game
-        ) {
-          flap('right');
-        }
+    app.roomChannel = channel;
+
+    channel.on('broadcast', { event: 'flap' }, ({ payload }) => {
+      if (
+        app.isHost &&
+        payload?.playerId !== app.user?.id &&
+        app.game
+      ) {
+        flap('right');
       }
-    );
+    });
 
-    app.roomChannel.on(
-      'broadcast',
-      { event: 'input' },
-      ({ payload }) => {
-        if (
-          app.isHost &&
-          payload?.playerId !== app.user?.id
-        ) {
-          app.remoteInput = payload.input || app.remoteInput;
-        }
+    channel.on('broadcast', { event: 'input' }, ({ payload }) => {
+      if (
+        app.isHost &&
+        payload?.playerId !== app.user?.id
+      ) {
+        app.remoteInput = {
+          up: !!payload?.input?.up,
+          down: !!payload?.input?.down
+        };
       }
-    );
+    });
 
-    app.roomChannel.on(
-      'broadcast',
-      { event: 'match-state' },
-      ({ payload }) => {
-        if (!app.isHost && payload?.state) {
-          applyRemoteState(payload.state);
+    channel.on('broadcast', { event: 'match-state' }, ({ payload }) => {
+      if (!app.isHost && payload?.state) {
+        if (!app.game && app.matchStarted) {
+          startMatch(payload.state.style || app.gameMode);
         }
+        applyRemoteState(payload.state);
       }
-    );
+    });
 
-    app.roomChannel.on(
-      'broadcast',
-      { event: 'match-over' },
-      ({ payload }) => {
-        if (!app.isHost && app.game) {
-          app.game.scoreL = payload.scoreL;
-          app.game.scoreR = payload.scoreR;
-          app.game.over = true;
+    channel.on('broadcast', { event: 'match-over' }, ({ payload }) => {
+      if (!app.isHost && app.game) {
+        app.game.scoreL = payload.scoreL;
+        app.game.scoreR = payload.scoreR;
+        app.game.over = true;
 
-          stopLoop();
-          show(ui.over);
+        stopLoop();
+        show(ui.over);
 
-          setText(ui.overTitle, payload.title);
-
-          setText(
-            ui.overScore,
-            `Final Score: ${payload.scoreL} - ${payload.scoreR}`
-          );
-        }
+        setText(ui.overTitle, payload.title);
+        setText(
+          ui.overScore,
+          `Final Score: ${payload.scoreL} - ${payload.scoreR}`
+        );
       }
-    );
+    });
 
-    app.roomChannel.on(
+    channel.on(
       'postgres_changes',
       {
         event: '*',
@@ -457,10 +470,12 @@
         table: 'room_players',
         filter: 'room_id=eq.' + app.room.id
       },
-      () => refreshPlayers()
+      () => {
+        refreshPlayers().catch(console.error);
+      }
     );
 
-    app.roomChannel.on(
+    channel.on(
       'postgres_changes',
       {
         event: 'UPDATE',
@@ -469,32 +484,63 @@
         filter: 'id=eq.' + app.room.id
       },
       ({ new: row }) => {
-        if (
-          row?.status === 'playing' &&
-          !app.isHost &&
-          !app.running
-        ) {
+        if (row?.status === 'playing' && !app.isHost) {
           app.room.game_mode = row.game_mode;
-
-          refreshPlayers().then(() => {
-            startMatch(
-              row.game_mode === 'chaos' ? 'CHAOS' : 'NORMAL',
-              true
-            );
-          });
+          startGuestMatch(row.game_mode);
         }
       }
     );
 
-    const { error } = await app.roomChannel.subscribe();
+    channel.subscribe(status => {
+      console.log('Room Realtime status:', status);
+
+      if (status === 'SUBSCRIBED' && !app.isHost) {
+        // Catch a game-start update that happened before this guest
+        // finished connecting to Realtime.
+        syncRoomStatus().catch(console.error);
+      }
+
+      if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        console.error('Room Realtime connection problem:', status);
+      }
+    });
+  }
+
+  async function syncRoomStatus() {
+    if (!app.room || app.isHost || !client) return;
+
+    const { data: room, error } = await client
+      .from('rooms')
+      .select('status,game_mode')
+      .eq('id', app.room.id)
+      .maybeSingle();
 
     if (error) {
-      console.warn('Realtime subscription:', error);
+      console.warn('Could not check room status:', error);
+      return;
+    }
+
+    if (room?.status === 'playing') {
+      app.room.game_mode = room.game_mode;
+      await refreshPlayers();
+      startGuestMatch(room.game_mode);
     }
   }
 
+  function startGuestMatch(mode) {
+    if (app.isHost || app.matchStarted) return;
+
+    app.matchStarted = true;
+
+    const style = String(mode || 'normal').toLowerCase() === 'chaos'
+      ? 'CHAOS'
+      : 'NORMAL';
+
+    startMatch(style);
+  }
+
   async function refreshPlayers() {
-    if (!app.room) return;
+    if (!app.room || !client) return;
 
     const { data, error } = await client
       .from('room_players')
@@ -502,12 +548,11 @@
       .eq('room_id', app.room.id);
 
     if (error) {
-      console.warn(error);
+      console.warn('Could not refresh players:', error);
       return;
     }
 
     const ids = (data || []).map(p => p.player_id);
-
     let profiles = [];
 
     if (ids.length) {
@@ -525,7 +570,6 @@
 
     app.roomPlayers = (data || []).map((p, i) => ({
       player_id: p.player_id,
-
       nickname:
         p.player_id === app.user?.id
           ? app.nickname
@@ -540,7 +584,6 @@
 
   function renderLobby() {
     show(ui.lobby);
-
     setText(ui.roomCode, app.room?.room_code || '-----');
 
     if (ui.playerList) {
@@ -552,11 +595,9 @@
 
       players.forEach((p, i) => {
         const li = document.createElement('li');
-
         li.textContent =
           (p.nickname || `Player ${i + 1}`) +
           (p.player_id === app.user?.id ? ' (You)' : '');
-
         ui.playerList.appendChild(li);
       });
 
@@ -575,31 +616,43 @@
   async function leaveParty() {
     stopLoop();
 
-    if (app.room && app.user) {
-      await client
-        .from('room_players')
-        .delete()
-        .eq('room_id', app.room.id)
-        .eq('player_id', app.user.id);
+    const oldRoom = app.room;
+    const wasHost = app.isHost;
+
+    try {
+      if (oldRoom && app.user && client) {
+        const { error } = await client
+          .from('room_players')
+          .delete()
+          .eq('room_id', oldRoom.id)
+          .eq('player_id', app.user.id);
+
+        if (error) console.warn('Could not remove player from room:', error);
+      }
+
+      if (app.roomChannel && client) {
+        await client.removeChannel(app.roomChannel);
+        app.roomChannel = null;
+      }
+
+      if (wasHost && oldRoom && client) {
+        const { error } = await client
+          .from('rooms')
+          .delete()
+          .eq('id', oldRoom.id);
+
+        if (error) console.warn('Could not delete hosted room:', error);
+      }
+    } finally {
+      app.room = null;
+      app.isHost = false;
+      app.roomPlayers = [];
+      app.matchStarted = false;
+      app.game = null;
+      app.localInput = { up: false, down: false };
+      app.remoteInput = { up: false, down: false };
+      show(ui.home);
     }
-
-    if (app.roomChannel) {
-      await client.removeChannel(app.roomChannel);
-      app.roomChannel = null;
-    }
-
-    if (app.isHost && app.room) {
-      await client
-        .from('rooms')
-        .delete()
-        .eq('id', app.room.id);
-    }
-
-    app.room = null;
-    app.isHost = false;
-    app.roomPlayers = [];
-
-    show(ui.home);
   }
 
   async function startHostedGame() {
@@ -629,10 +682,11 @@
 
       if (error) throw error;
 
-      startMatch(app.gameMode, false);
+      app.matchStarted = true;
+      startMatch(app.gameMode);
 
-    } catch (e) {
-      sayError(e);
+    } catch (error) {
+      sayError(error);
     } finally {
       setBusy(false);
     }
@@ -700,7 +754,6 @@
 
   function setupRound(direction) {
     const g = app.game;
-
     if (!g) return;
 
     if (g.style === 'NORMAL') {
@@ -714,9 +767,7 @@
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
 
     g.leftY = g.rightY = (H - g.paddleH) / 2;
-
     g.leftV = g.rightV = 0;
-
     g.leftFlap = g.rightFlap = false;
     g.leftWing = g.rightWing = 0;
 
@@ -736,6 +787,7 @@
 
     if (g.mode === 'DODGEBALL') {
       g.dodgeLivesL = g.dodgeLivesR = 2;
+      g.dodgeCoolL = g.dodgeCoolR = 0;
     }
 
     if (g.mode === 'INVISIBLE WALL') {
@@ -744,10 +796,7 @@
       g.wallY2 = g.wallY1 + len;
     }
 
-    if (g.mode === 'SPEED BALL') {
-      g.boosts = makeZones(2);
-    }
-
+    if (g.mode === 'SPEED BALL') g.boosts = makeZones(2);
     if (g.mode === 'GRAVITY') {
       g.wells = makeZones(Math.random() < .5 ? 1 : 2);
     }
@@ -772,9 +821,7 @@
         oy = i === 0 ? -45 : 45;
       }
 
-      if (g.mode === 'DONT HIT JUICE') {
-        ox = direction * 75;
-      }
+      if (g.mode === 'DONT HIT JUICE') ox = direction * 75;
 
       const angle = rand(-.45, .45);
 
@@ -811,19 +858,13 @@
         x = rand(75 + r, W - 75 - r);
         y = rand(35 + r, H - 35 - r);
 
-        if (
-          zones.every(
-            z => Math.hypot(x - z.x, y - z.y) > r + z.r + 24
-          )
-        ) {
+        if (zones.every(z => Math.hypot(x - z.x, y - z.y) > r + z.r + 24)) {
           break;
         }
       }
 
       zones.push({
-        x,
-        y,
-        r,
+        x, y, r,
         active: false,
         pull: 0,
         inside: false
@@ -835,7 +876,6 @@
 
   function flap(side) {
     const g = app.game;
-
     if (!g || g.mode !== 'FLAPPY BIRD') return;
 
     if (app.room && !app.isHost) {
@@ -844,7 +884,6 @@
         event: 'flap',
         payload: { playerId: app.user?.id }
       });
-
       return;
     }
 
@@ -867,13 +906,8 @@
       g.leftY = clamp(g.leftY + g.leftV, 0, H - g.paddleH);
       g.rightY = clamp(g.rightY + g.rightV, 0, H - g.paddleH);
 
-      if (g.leftY === 0 || g.leftY === H - g.paddleH) {
-        g.leftV = 0;
-      }
-
-      if (g.rightY === 0 || g.rightY === H - g.paddleH) {
-        g.rightV = 0;
-      }
+      if (g.leftY === 0 || g.leftY === H - g.paddleH) g.leftV = 0;
+      if (g.rightY === 0 || g.rightY === H - g.paddleH) g.rightV = 0;
 
       return;
     }
@@ -923,7 +957,6 @@
     );
 
     const angle = hit * Math.PI / 3;
-
     ball.vx = dir * ball.speed * Math.cos(angle);
     ball.vy = ball.speed * Math.sin(angle);
   }
@@ -942,7 +975,6 @@
 
       const dx = z.x - (ball.x + g.ballSize / 2);
       const dy = z.y - (ball.y + g.ballSize / 2);
-
       const dist = Math.hypot(dx, dy);
       const touch = z.r + g.ballSize / 2;
 
@@ -961,7 +993,6 @@
 
     if (warped) {
       const mag = Math.hypot(vx, vy);
-
       if (mag > 0) {
         ball.vx = vx / mag * speed;
         ball.vy = vy / mag * speed;
@@ -979,7 +1010,6 @@
     ball.speed = BASE_SPEED;
     ball.vx = dir * BASE_SPEED * Math.cos(angle);
     ball.vy = BASE_SPEED * Math.sin(angle);
-
     ball.lastHitter = null;
     ball.boostInside = [];
   }
@@ -987,11 +1017,8 @@
   function point(direction) {
     const g = app.game;
 
-    if (direction === 1) {
-      g.scoreR++;
-    } else {
-      g.scoreL++;
-    }
+    if (direction === 1) g.scoreR++;
+    else g.scoreL++;
 
     setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
 
@@ -999,18 +1026,13 @@
       g.over = true;
       stopLoop();
 
-      const title =
-        g.scoreL >= WIN
-          ? (app.room ? 'PLAYER 1 WINS!' : 'YOU WIN!')
-          : (app.room ? 'PLAYER 2 WINS!' : 'YOU LOSE...');
+      const title = g.scoreL >= WIN
+        ? (app.room ? 'PLAYER 1 WINS!' : 'YOU WIN!')
+        : (app.room ? 'PLAYER 2 WINS!' : 'YOU LOSE...');
 
       show(ui.over);
       setText(ui.overTitle, title);
-
-      setText(
-        ui.overScore,
-        `Final Score: ${g.scoreL} - ${g.scoreR}`
-      );
+      setText(ui.overScore, `Final Score: ${g.scoreL} - ${g.scoreR}`);
 
       if (app.isHost && app.room) {
         app.roomChannel?.send({
@@ -1049,9 +1071,7 @@
         b.vy = -Math.abs(b.vy);
       }
 
-      if (g.mode === 'GRAVITY') {
-        gravity(b);
-      }
+      if (g.mode === 'GRAVITY') gravity(b);
 
       if (g.mode === 'INVISIBLE WALL') {
         const mid = W / 2;
@@ -1077,7 +1097,6 @@
 
           if (inside && !b.boostInside[i]) {
             const f = rand(1.05, 1.10);
-
             b.vx *= f;
             b.vy *= f;
             b.speed *= f;
@@ -1225,7 +1244,6 @@
 
   function update() {
     const g = app.game;
-
     if (!g || g.paused || g.over) return;
 
     app.hue += .006;
@@ -1263,7 +1281,6 @@
 
   function draw() {
     const g = app.game;
-
     if (!g) return;
 
     ctx.fillStyle = '#09051b';
@@ -1339,7 +1356,6 @@
       ctx.font = 'bold 12px Arial';
       ctx.fillStyle = 'white';
       ctx.fillText('JUICE', W / 2, g.juiceY + 4);
-
       ctx.fillText(
         `P1 ♥ ${g.juiceLivesL}     P2 ♥ ${g.juiceLivesR}`,
         W / 2,
@@ -1455,7 +1471,7 @@
   }
 
   function applyRemoteState(s) {
-    if (!app.game) return;
+    if (!app.game || !s) return;
 
     Object.assign(app.game, s);
     draw();
@@ -1470,9 +1486,7 @@
     const frame = t => {
       if (!app.running) return;
 
-      if (!app.lastFrame) {
-        app.lastFrame = t;
-      }
+      if (!app.lastFrame) app.lastFrame = t;
 
       if (t - app.lastFrame >= 1000 / FPS) {
         app.lastFrame = t;
@@ -1507,19 +1521,19 @@
   function stopLoop() {
     app.running = false;
 
-    if (app.raf) {
-      cancelAnimationFrame(app.raf);
-    }
+    if (app.raf) cancelAnimationFrame(app.raf);
 
     app.raf = 0;
   }
 
   function startMatch(style) {
+    stopLoop();
+
     app.gameMode = style;
     app.playerCount = app.room ? 2 : 1;
+    app.matchStarted = true;
 
     newGame(style);
-
     show(ui.game);
 
     const rightPlayer = app.roomPlayers.find(
@@ -1550,8 +1564,11 @@
       type: 'broadcast',
       event: 'input',
       payload: {
-        playerId: app.user.id,
-        input: app.localInput
+        playerId: app.user?.id,
+        input: {
+          up: !!app.localInput.up,
+          down: !!app.localInput.down
+        }
       }
     });
   }
@@ -1559,16 +1576,14 @@
   function setKey(key, down) {
     const k = key.toLowerCase();
 
-    if (k === 'w' || k === 'arrowup') {
-      app.localInput.up = down;
-    }
-
-    if (k === 's' || k === 'arrowdown') {
-      app.localInput.down = down;
-    }
+    if (k === 'w' || k === 'arrowup') app.localInput.up = down;
+    if (k === 's' || k === 'arrowdown') app.localInput.down = down;
 
     if ((k === 'p' || k === 'escape') && down && app.game) {
-      app.game.paused = !app.game.paused;
+      // In multiplayer, only the host controls the shared pause state.
+      if (!app.room || app.isHost) {
+        app.game.paused = !app.game.paused;
+      }
     }
 
     if (
@@ -1576,11 +1591,8 @@
       down &&
       app.game?.mode === 'FLAPPY BIRD'
     ) {
-      if (app.room && !app.isHost) {
-        flap('right');
-      } else {
-        flap('left');
-      }
+      if (app.room && !app.isHost) flap('right');
+      else flap('left');
     }
 
     sendInput();
@@ -1591,10 +1603,7 @@
       e.preventDefault();
     }
 
-    if (!app.pressed.has(e.key)) {
-      setKey(e.key, true);
-    }
-
+    if (!app.pressed.has(e.key)) setKey(e.key, true);
     app.pressed.add(e.key);
   });
 
@@ -1640,10 +1649,10 @@
     }
   }, { passive: true });
 
-  // Main menu button connections.
-  ui.hostBtn?.addEventListener('click', hostParty);
-  ui.joinBtn?.addEventListener('click', joinParty);
-  ui.leaveBtn?.addEventListener('click', leaveParty);
+  // Remaining menu button connections.
+  ui.leaveBtn?.addEventListener('click', () => {
+    leaveParty().catch(sayError);
+  });
 
   ui.startBtn?.addEventListener('click', renderStyle);
 
@@ -1675,7 +1684,7 @@
     stopLoop();
 
     if (app.room) {
-      leaveParty();
+      leaveParty().catch(sayError);
     } else {
       show(ui.home);
     }
@@ -1687,6 +1696,7 @@
   ui.playAgainBtn?.addEventListener('click', () => {
     if (app.room) {
       if (app.isHost) {
+        // A finished room must return to waiting before another match.
         startHostedGame();
       } else {
         alert('Wait for the host to start the next game.');
@@ -1698,9 +1708,7 @@
 
   if (client) {
     client.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) {
-        app.user = session.user;
-      }
+      if (session?.user) app.user = session.user;
     });
   }
 
