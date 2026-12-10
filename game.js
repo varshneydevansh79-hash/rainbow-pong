@@ -1,40 +1,82 @@
-/* Rainbow Pong: Chaos Edition — browser conversion
- * Frontend: HTML canvas. Backend: Supabase Auth, Postgres, Realtime.
- * The host simulates the match; guests send controls over Realtime Broadcast.
- */
+/* RAINBOW PONG: CHAOS EDITION
+   Browser multiplayer version
+   Host simulates the game; guest sends controls.
+*/
+
 (() => {
   'use strict';
 
   const SUPABASE_URL = 'https://tfkicssxhypdznspybzd.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_MJBhsMLTAaMj003OG0Nszw_ILXpIpDp';
-  const W = 800, H = 500, PW = 14, PH = 90, BALL = 16;
-  const BASE_SPEED = 6, PADDLE_SPEED = 7, AI_SPEED = 5.4, WIN = 7, FPS = 60;
-  const FLAPPY_GRAVITY = 0.44, FLAP = -8.2, FLAP_MAX = 9.5;
-  const MODES = ['SPEED BALL','DONT HIT JUICE','FLAPPY BIRD','BIG BALLS','INVISIBLE WALL','MULTI-BALL','DODGEBALL','GRAVITY'];
-  const $ = (s, root=document) => root.querySelector(s);
-  const $$ = (s, root=document) => [...root.querySelectorAll(s)];
+
+  const W = 800;
+  const H = 500;
+  const PW = 14;
+  const PH = 90;
+  const BALL = 16;
+  const BASE_SPEED = 6;
+  const PADDLE_SPEED = 7;
+  const AI_SPEED = 5.4;
+  const WIN = 7;
+  const FPS = 60;
+
+  const MODES = [
+    'SPEED BALL',
+    'DONT HIT JUICE',
+    'FLAPPY BIRD',
+    'BIG BALLS',
+    'INVISIBLE WALL',
+    'MULTI-BALL',
+    'DODGEBALL',
+    'GRAVITY'
+  ];
+
+  const $ = s => document.querySelector(s);
   const byId = id => document.getElementById(id);
-  const clamp = (n,a,b) => Math.max(a, Math.min(b,n));
-  const rand = (a,b) => Math.random()*(b-a)+a;
-  const choice = a => a[Math.floor(Math.random()*a.length)];
+
+  const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+  const rand = (a, b) => Math.random() * (b - a) + a;
+  const choice = a => a[Math.floor(Math.random() * a.length)];
 
   const client = window.supabase?.createClient
     ? window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
     : null;
 
   const ui = {
-    home: byId('home-screen'), lobby: byId('lobby-screen'), style: byId('style-screen'),
-    game: byId('game-screen'), over: byId('gameover-screen'),
+    home: byId('home-screen'),
+    lobby: byId('lobby-screen'),
+    style: byId('style-screen'),
+    game: byId('game-screen'),
+    over: byId('gameover-screen'),
+
     canvas: byId('game-canvas') || byId('gameCanvas') || $('canvas'),
+
     nickname: byId('nickname-input') || byId('nickname'),
     roomCodeInput: byId('join-code-input') || byId('room-code-input'),
-    roomCode: byId('room-code'), playerList: byId('player-list'),
-    hostBtn: byId('host-party'), joinBtn: byId('join-party'), startBtn: byId('start-game'),
-    leaveBtn: byId('leave-party'), normalBtn: byId('normal-mode'), chaosBtn: byId('chaos-mode'),
-    backBtn: byId('back-button'), mainMenuBtn: byId('main-menu'), playAgainBtn: byId('play-again'),
-    p1Name: byId('player1-name'), p2Name: byId('player2-name'), score: byId('score'),
-    modeLabel: byId('mode-label'), hint: byId('game-hint'), overTitle: byId('gameover-title'),
-    overScore: byId('final-score'),
+
+    roomCode: byId('room-code'),
+    playerList: byId('player-list'),
+
+    // These IDs are confirmed by your browser Console.
+    hostBtn: byId('host-button'),
+    joinBtn: byId('join-button'),
+    startBtn: byId('start-button'),
+    leaveBtn: byId('leave-button'),
+    normalBtn: byId('normal-button'),
+    chaosBtn: byId('chaos-button'),
+    backBtn: byId('back-button'),
+    mainMenuBtn: byId('menu-button'),
+    playAgainBtn: byId('play-again-button'),
+    gameoverMenuBtn: byId('gameover-menu-button'),
+
+    p1Name: byId('player1-name'),
+    p2Name: byId('player2-name'),
+    score: byId('score'),
+    modeLabel: byId('mode-label'),
+    hint: byId('game-hint'),
+
+    overTitle: byId('gameover-title'),
+    overScore: byId('final-score')
   };
 
   if (!ui.canvas) {
@@ -43,6 +85,7 @@
   }
 
   const ctx = ui.canvas.getContext('2d');
+
   ui.canvas.width = W;
   ui.canvas.height = H;
 
@@ -60,34 +103,48 @@
     raf: 0,
     lastFrame: 0,
     hue: 0,
+
     pressed: new Set(),
-    mouseY: H/2,
+    mouseY: H / 2,
     mouseActive: false,
-    localInput: {up:false,down:false,flap:false},
-    remoteInput: {up:false,down:false,flap:false},
+
+    localInput: {
+      up: false,
+      down: false
+    },
+
+    remoteInput: {
+      up: false,
+      down: false
+    },
+
     lastSync: 0,
-    lastStateWrite: 0,
-    lastDbWrite: 0,
-    pending: false,
-    lastError: '',
+    pending: false
   };
 
   const hints = {
-    'NORMAL':'Classic Pong. No special effects or random modes.',
-    'SPEED BALL':'Red fire zones boost ball speed!',
-    'DONT HIT JUICE':"Don't hit Juice! Lose both hearts and your opponent scores.",
-    'FLAPPY BIRD':'Paddles float! Press W / Up or click to flap.',
-    'BIG BALLS':'Size swap: giant ball, tiny paddles.',
-    'INVISIBLE WALL':'An invisible wall segment blocks part of the center line.',
-    'MULTI-BALL':'Two balls are live. Lose both hearts to concede a point.',
-    'DODGEBALL':'Dodge the green balls. Two hits concede a point.',
-    'GRAVITY':'Gravity wells bend the ball toward their centers.'
+    'NORMAL': 'Classic Pong. No special effects or random modes.',
+    'SPEED BALL': 'Red fire zones boost ball speed!',
+    'DONT HIT JUICE': "Don't hit Juice! Lose both hearts and your opponent scores.",
+    'FLAPPY BIRD': 'Paddles float! Press W / Up or click to flap.',
+    'BIG BALLS': 'Size swap: giant ball, tiny paddles.',
+    'INVISIBLE WALL': 'An invisible wall segment blocks part of the center line.',
+    'MULTI-BALL': 'Two balls are live. Lose both hearts to concede a point.',
+    'DODGEBALL': 'Dodge the green balls. Two hits concede a point.',
+    'GRAVITY': 'Gravity wells bend the ball toward their centers.'
   };
 
   function show(screen) {
-    for (const s of [ui.home,ui.lobby,ui.style,ui.game,ui.over]) {
+    for (const s of [
+      ui.home,
+      ui.lobby,
+      ui.style,
+      ui.game,
+      ui.over
+    ]) {
       if (s) s.classList.add('hidden');
     }
+
     if (screen) screen.classList.remove('hidden');
   }
 
@@ -102,66 +159,96 @@
   }
 
   function username() {
-    return (ui.nickname?.value || app.nickname || 'Player')
-      .trim()
-      .slice(0,20) || 'Player';
+    return (
+      ui.nickname?.value ||
+      app.nickname ||
+      'Player'
+    ).trim().slice(0, 20) || 'Player';
   }
 
-  function setBusy(v) {
-    app.pending = v;
-    for (const b of [ui.hostBtn,ui.joinBtn,ui.startBtn,ui.leaveBtn]) {
-      if (b) b.disabled = v;
+  function setBusy(value) {
+    app.pending = value;
+
+    for (const b of [
+      ui.hostBtn,
+      ui.joinBtn,
+      ui.startBtn,
+      ui.leaveBtn
+    ]) {
+      if (b) b.disabled = value;
     }
   }
 
   async function ensureAuth() {
     if (!client) {
-      throw new Error('Supabase did not load. Check the Supabase script in index.html.');
+      throw new Error(
+        'Supabase did not load. Check the Supabase script in index.html.'
+      );
     }
 
-    const {data:{session},error:sessionError} = await client.auth.getSession();
+    const {
+      data: { session },
+      error: sessionError
+    } = await client.auth.getSession();
+
     if (sessionError) throw sessionError;
 
     if (session?.user) {
       app.user = session.user;
     } else {
-      const {data,error} = await client.auth.signInAnonymously();
+      const { data, error } = await client.auth.signInAnonymously();
+
       if (error) throw error;
+
       app.user = data.user;
     }
 
-    // Keep the chosen display name in the profile table so both players see it.
-    let displayName = (app.nickname || username()).slice(0,20);
+    let displayName = (app.nickname || username()).slice(0, 20);
 
-    let {error:profileError} = await client.from('profiles').upsert(
-      {id:app.user.id,username:displayName},
-      {onConflict:'id'}
-    );
-
-    // Usernames are unique in the supplied schema; add a short suffix if needed.
-    if (profileError?.code === '23505') {
-      displayName = `${displayName.slice(0,15)}-${app.user.id.slice(0,4)}`;
-
-      const retry = await client.from('profiles').upsert(
-        {id:app.user.id,username:displayName},
-        {onConflict:'id'}
+    let { error: profileError } = await client
+      .from('profiles')
+      .upsert(
+        {
+          id: app.user.id,
+          username: displayName
+        },
+        { onConflict: 'id' }
       );
+
+    if (profileError?.code === '23505') {
+      displayName =
+        `${displayName.slice(0, 15)}-${app.user.id.slice(0, 4)}`;
+
+      const retry = await client
+        .from('profiles')
+        .upsert(
+          {
+            id: app.user.id,
+            username: displayName
+          },
+          { onConflict: 'id' }
+        );
 
       profileError = retry.error;
     }
 
     if (profileError) {
-      throw new Error('Could not save your player name: '+profileError.message);
+      throw new Error(
+        'Could not save your player name: ' + profileError.message
+      );
     }
 
     app.nickname = displayName;
-    if (ui.nickname) ui.nickname.value = displayName;
+
+    if (ui.nickname) {
+      ui.nickname.value = displayName;
+    }
 
     return app.user;
   }
 
-  function roomCode() {
-    return Math.random().toString(36).slice(2,7).toUpperCase();
+  function makeRoomCode() {
+    return Math.random().toString(36).slice(2, 7).toUpperCase();
   }
 
   async function hostParty() {
@@ -171,53 +258,55 @@
 
     try {
       app.nickname = username();
+
       await ensureAuth();
 
-      const code = roomCode();
+      const code = makeRoomCode();
 
-      const {data:room,error} = await client
+      const { data: room, error } = await client
         .from('rooms')
         .insert({
-          room_code:code,
-          host_id:app.user.id,
-          game_mode:'normal',
-          status:'waiting'
+          room_code: code,
+          host_id: app.user.id,
+          game_mode: 'normal',
+          status: 'waiting'
         })
         .select()
         .single();
 
       if (error) throw error;
 
-      const {error:memberError} = await client
+      const { error: memberError } = await client
         .from('room_players')
         .insert({
-          room_id:room.id,
-          player_id:app.user.id
+          room_id: room.id,
+          player_id: app.user.id
         });
 
       if (memberError) throw memberError;
 
-      const {error:stateError} = await client
+      const { error: stateError } = await client
         .from('game_states')
         .insert({
-          room_id:room.id,
-          state:{status:'waiting'}
+          room_id: room.id,
+          state: { status: 'waiting' }
         });
 
       if (stateError) throw stateError;
 
       app.room = room;
       app.isHost = true;
+
       app.roomPlayers = [{
-        player_id:app.user.id,
-        nickname:app.nickname
+        player_id: app.user.id,
+        nickname: app.nickname
       }];
 
       await enterRoomChannel();
       await refreshPlayers();
       renderLobby();
 
-    } catch(e) {
+    } catch (e) {
       sayError(e);
     } finally {
       setBusy(false);
@@ -231,43 +320,48 @@
 
     try {
       app.nickname = username();
+
       await ensureAuth();
 
-      const code = (ui.roomCodeInput?.value || '')
-        .trim()
-        .toUpperCase();
+      const code = (
+        ui.roomCodeInput?.value || ''
+      ).trim().toUpperCase();
 
-      if (!code) throw new Error('Enter a room code first.');
+      if (!code) {
+        throw new Error('Enter a room code first.');
+      }
 
-      const {data:room,error} = await client
+      const { data: room, error } = await client
         .from('rooms')
         .select('*')
-        .eq('room_code',code)
-        .eq('status','waiting')
+        .eq('room_code', code)
+        .eq('status', 'waiting')
         .maybeSingle();
 
       if (error) throw error;
 
       if (!room) {
-        throw new Error('Room not found. Check the code or ask the host to create a new room.');
+        throw new Error(
+          'Room not found. Check the code or ask the host to create a new room.'
+        );
       }
 
-      const {data:members,error:memberReadError} = await client
+      const { data: members, error: memberReadError } = await client
         .from('room_players')
         .select('player_id')
-        .eq('room_id',room.id);
+        .eq('room_id', room.id);
 
       if (memberReadError) throw memberReadError;
 
-      if ((members||[]).length >= 2) {
+      if ((members || []).length >= 2) {
         throw new Error('That room already has two players.');
       }
 
-      const {error:insertError} = await client
+      const { error: insertError } = await client
         .from('room_players')
         .insert({
-          room_id:room.id,
-          player_id:app.user.id
+          room_id: room.id,
+          player_id: app.user.id
         });
 
       if (insertError) throw insertError;
@@ -279,7 +373,7 @@
       await refreshPlayers();
       renderLobby();
 
-    } catch(e) {
+    } catch (e) {
       sayError(e);
     } finally {
       setBusy(false);
@@ -292,80 +386,97 @@
     }
 
     app.roomChannel = client.channel(
-      'pong-room-'+app.room.id,
-      {config:{broadcast:{ack:true}}}
+      'pong-room-' + app.room.id,
+      { config: { broadcast: { ack: true } } }
     );
 
-    app.roomChannel.on('broadcast',{event:'flap'},({payload})=>{
-      if (
-        app.isHost &&
-        payload?.playerId !== app.user?.id &&
-        app.game
-      ) {
-        flap('right');
+    app.roomChannel.on(
+      'broadcast',
+      { event: 'flap' },
+      ({ payload }) => {
+        if (
+          app.isHost &&
+          payload?.playerId !== app.user?.id &&
+          app.game
+        ) {
+          flap('right');
+        }
       }
-    });
+    );
 
-    app.roomChannel.on('broadcast',{event:'input'},({payload})=>{
-      if (
-        app.isHost &&
-        payload?.playerId !== app.user?.id
-      ) {
-        app.remoteInput = payload.input || app.remoteInput;
+    app.roomChannel.on(
+      'broadcast',
+      { event: 'input' },
+      ({ payload }) => {
+        if (
+          app.isHost &&
+          payload?.playerId !== app.user?.id
+        ) {
+          app.remoteInput = payload.input || app.remoteInput;
+        }
       }
-    });
+    );
 
-    app.roomChannel.on('broadcast',{event:'match-state'},({payload})=>{
-      if (!app.isHost && payload?.state) {
-        applyRemoteState(payload.state);
+    app.roomChannel.on(
+      'broadcast',
+      { event: 'match-state' },
+      ({ payload }) => {
+        if (!app.isHost && payload?.state) {
+          applyRemoteState(payload.state);
+        }
       }
-    });
+    );
 
-    app.roomChannel.on('broadcast',{event:'match-over'},({payload})=>{
-      if (!app.isHost && app.game) {
-        app.game.scoreL=payload.scoreL;
-        app.game.scoreR=payload.scoreR;
-        app.game.over=true;
+    app.roomChannel.on(
+      'broadcast',
+      { event: 'match-over' },
+      ({ payload }) => {
+        if (!app.isHost && app.game) {
+          app.game.scoreL = payload.scoreL;
+          app.game.scoreR = payload.scoreR;
+          app.game.over = true;
 
-        stopLoop();
-        show(ui.over);
+          stopLoop();
+          show(ui.over);
 
-        setText(ui.overTitle,payload.title);
-        setText(
-          ui.overScore,
-          `Final Score: ${payload.scoreL} - ${payload.scoreR}`
-        );
+          setText(ui.overTitle, payload.title);
+
+          setText(
+            ui.overScore,
+            `Final Score: ${payload.scoreL} - ${payload.scoreR}`
+          );
+        }
       }
-    });
+    );
 
     app.roomChannel.on(
       'postgres_changes',
       {
-        event:'*',
-        schema:'public',
-        table:'room_players',
-        filter:'room_id=eq.'+app.room.id
+        event: '*',
+        schema: 'public',
+        table: 'room_players',
+        filter: 'room_id=eq.' + app.room.id
       },
-      ()=>refreshPlayers()
+      () => refreshPlayers()
     );
 
     app.roomChannel.on(
       'postgres_changes',
       {
-        event:'UPDATE',
-        schema:'public',
-        table:'rooms',
-        filter:'id=eq.'+app.room.id
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'rooms',
+        filter: 'id=eq.' + app.room.id
       },
-      ({new:row})=>{
+      ({ new: row }) => {
         if (
           row?.status === 'playing' &&
           !app.isHost &&
           !app.running
         ) {
-          app.room.game_mode=row.game_mode;
+          app.room.game_mode = row.game_mode;
 
-          refreshPlayers().then(()=>{
+          refreshPlayers().then(() => {
             startMatch(
               row.game_mode === 'chaos' ? 'CHAOS' : 'NORMAL',
               true
@@ -375,20 +486,20 @@
       }
     );
 
-    const {error} = await app.roomChannel.subscribe();
+    const { error } = await app.roomChannel.subscribe();
 
     if (error) {
-      console.warn('Realtime subscription:',error);
+      console.warn('Realtime subscription:', error);
     }
   }
 
   async function refreshPlayers() {
     if (!app.room) return;
 
-    const {data,error} = await client
+    const { data, error } = await client
       .from('room_players')
       .select('player_id')
-      .eq('room_id',app.room.id);
+      .eq('room_id', app.room.id);
 
     if (error) {
       console.warn(error);
@@ -396,29 +507,32 @@
     }
 
     const ids = (data || []).map(p => p.player_id);
+
     let profiles = [];
 
     if (ids.length) {
-      const {data:profileRows,error:profileError} = await client
+      const { data: profileRows, error: profileError } = await client
         .from('profiles')
         .select('id,username')
-        .in('id',ids);
+        .in('id', ids);
 
       if (profileError) {
-        console.warn('Could not load player names:',profileError);
+        console.warn('Could not load player names:', profileError);
       }
 
       profiles = profileRows || [];
     }
 
-    app.roomPlayers = (data || []).map((p,i)=>({
-      player_id:p.player_id,
-      nickname:p.player_id===app.user?.id
-        ? app.nickname
-        : (
-            profiles.find(row=>row.id===p.player_id)?.username
-            || `Player ${i+1}`
-          )
+    app.roomPlayers = (data || []).map((p, i) => ({
+      player_id: p.player_id,
+
+      nickname:
+        p.player_id === app.user?.id
+          ? app.nickname
+          : (
+              profiles.find(row => row.id === p.player_id)?.username ||
+              `Player ${i + 1}`
+            )
     }));
 
     renderLobby();
@@ -427,34 +541,34 @@
   function renderLobby() {
     show(ui.lobby);
 
-    setText(ui.roomCode,app.room?.room_code || '-----');
+    setText(ui.roomCode, app.room?.room_code || '-----');
 
     if (ui.playerList) {
-      ui.playerList.innerHTML='';
+      ui.playerList.innerHTML = '';
 
-      const players=app.roomPlayers.length
+      const players = app.roomPlayers.length
         ? app.roomPlayers
-        : [{nickname:app.nickname}];
+        : [{ nickname: app.nickname }];
 
-      players.forEach((p,i)=>{
-        const li=document.createElement('li');
+      players.forEach((p, i) => {
+        const li = document.createElement('li');
 
         li.textContent =
-          (p.nickname||`Player ${i+1}`) +
-          (p.player_id===app.user?.id?' (You)':'');
+          (p.nickname || `Player ${i + 1}`) +
+          (p.player_id === app.user?.id ? ' (You)' : '');
 
         ui.playerList.appendChild(li);
       });
 
-      if (players.length<2) {
-        const li=document.createElement('li');
-        li.textContent='Waiting for another player…';
+      if (players.length < 2) {
+        const li = document.createElement('li');
+        li.textContent = 'Waiting for another player…';
         ui.playerList.appendChild(li);
       }
     }
 
     if (ui.startBtn) {
-      ui.startBtn.classList.toggle('hidden',!app.isHost);
+      ui.startBtn.classList.toggle('hidden', !app.isHost);
     }
   }
 
@@ -465,25 +579,25 @@
       await client
         .from('room_players')
         .delete()
-        .eq('room_id',app.room.id)
-        .eq('player_id',app.user.id);
+        .eq('room_id', app.room.id)
+        .eq('player_id', app.user.id);
     }
 
     if (app.roomChannel) {
       await client.removeChannel(app.roomChannel);
-      app.roomChannel=null;
+      app.roomChannel = null;
     }
 
     if (app.isHost && app.room) {
       await client
         .from('rooms')
         .delete()
-        .eq('id',app.room.id);
+        .eq('id', app.room.id);
     }
 
-    app.room=null;
-    app.isHost=false;
-    app.roomPlayers=[];
+    app.room = null;
+    app.isHost = false;
+    app.roomPlayers = [];
 
     show(ui.home);
   }
@@ -504,20 +618,20 @@
 
       const mode = app.gameMode.toLowerCase();
 
-      const {error} = await client
+      const { error } = await client
         .from('rooms')
         .update({
-          game_mode:mode,
-          status:'playing'
+          game_mode: mode,
+          status: 'playing'
         })
-        .eq('id',app.room.id)
-        .eq('host_id',app.user.id);
+        .eq('id', app.room.id)
+        .eq('host_id', app.user.id);
 
       if (error) throw error;
 
-      startMatch(app.gameMode,false);
+      startMatch(app.gameMode, false);
 
-    } catch(e) {
+    } catch (e) {
       sayError(e);
     } finally {
       setBusy(false);
@@ -528,184 +642,178 @@
     show(ui.style);
   }
 
-  function newGame(style, remote=false) {
-    app.gameMode=style;
-    app.playerCount=app.room?2:1;
+  function newGame(style) {
+    app.gameMode = style;
+    app.playerCount = app.room ? 2 : 1;
 
-    app.game={
+    app.game = {
       style,
-      mode:style==='NORMAL'?'NORMAL':choice(MODES),
+      mode: style === 'NORMAL' ? 'NORMAL' : choice(MODES),
 
-      scoreL:0,
-      scoreR:0,
+      scoreL: 0,
+      scoreR: 0,
 
-      leftY:(H-PH)/2,
-      rightY:(H-PH)/2,
+      leftY: (H - PH) / 2,
+      rightY: (H - PH) / 2,
 
-      leftV:0,
-      rightV:0,
+      leftV: 0,
+      rightV: 0,
 
-      leftFlap:false,
-      rightFlap:false,
+      leftFlap: false,
+      rightFlap: false,
 
-      leftWing:0,
-      rightWing:0,
+      leftWing: 0,
+      rightWing: 0,
 
-      aiFlapCooldown:0,
+      paddleH: PH,
+      ballSize: BALL,
 
-      paddleH:PH,
-      ballSize:BALL,
+      balls: [],
+      boosts: [],
+      wells: [],
 
-      balls:[],
-      boosts:[],
-      wells:[],
+      juiceY: H / 2,
+      juiceV: choice([-2.8, 2.8]),
 
-      juiceY:H/2,
-      juiceV:choice([-2.8,2.8]),
+      juiceLivesL: 2,
+      juiceLivesR: 2,
 
-      juiceLivesL:2,
-      juiceLivesR:2,
+      multiLivesL: 2,
+      multiLivesR: 2,
 
-      multiLivesL:2,
-      multiLivesR:2,
+      dodgeLivesL: 2,
+      dodgeLivesR: 2,
 
-      dodgeLivesL:2,
-      dodgeLivesR:2,
+      dodgeCoolL: 0,
+      dodgeCoolR: 0,
 
-      dodgeCoolL:0,
-      dodgeCoolR:0,
+      wallY1: 0,
+      wallY2: 0,
 
-      lastHitter:null,
-
-      wallY1:0,
-      wallY2:0,
-
-      countdown:3*FPS,
-
-      paused:false,
-      over:false,
-      particles:[],
+      countdown: 3 * FPS,
+      paused: false,
+      over: false
     };
 
-    setupRound(choice([-1,1]));
+    setupRound(choice([-1, 1]));
   }
 
   function setupRound(direction) {
-    const g=app.game;
+    const g = app.game;
+
     if (!g) return;
 
-    if (g.style==='NORMAL') {
-      g.mode='NORMAL';
+    if (g.style === 'NORMAL') {
+      g.mode = 'NORMAL';
     } else {
-      const pool=MODES.filter(m=>m!==g.mode);
-      g.mode=choice(pool.length?pool:MODES);
+      const pool = MODES.filter(m => m !== g.mode);
+      g.mode = choice(pool.length ? pool : MODES);
     }
 
-    g.paddleH=g.mode==='BIG BALLS'?BALL:PH;
-    g.ballSize=g.mode==='BIG BALLS'?PH:BALL;
+    g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
+    g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
 
-    g.leftY=g.rightY=(H-g.paddleH)/2;
+    g.leftY = g.rightY = (H - g.paddleH) / 2;
 
-    g.leftV=g.rightV=0;
+    g.leftV = g.rightV = 0;
 
-    g.leftFlap=g.rightFlap=false;
-    g.leftWing=g.rightWing=0;
+    g.leftFlap = g.rightFlap = false;
+    g.leftWing = g.rightWing = 0;
 
-    g.lastHitter=null;
+    g.boosts = [];
+    g.wells = [];
+    g.balls = [];
 
-    g.dodgeCoolL=g.dodgeCoolR=0;
-
-    g.boosts=[];
-    g.wells=[];
-    g.balls=[];
-
-    if(g.mode==='DONT HIT JUICE') {
-      g.juiceLivesL=g.juiceLivesR=2;
-      g.juiceY=H/2;
-      g.juiceV=choice([-2.8,2.8]);
+    if (g.mode === 'DONT HIT JUICE') {
+      g.juiceLivesL = g.juiceLivesR = 2;
+      g.juiceY = H / 2;
+      g.juiceV = choice([-2.8, 2.8]);
     }
 
-    if(g.mode==='MULTI-BALL') {
-      g.multiLivesL=g.multiLivesR=2;
+    if (g.mode === 'MULTI-BALL') {
+      g.multiLivesL = g.multiLivesR = 2;
     }
 
-    if(g.mode==='DODGEBALL') {
-      g.dodgeLivesL=g.dodgeLivesR=2;
+    if (g.mode === 'DODGEBALL') {
+      g.dodgeLivesL = g.dodgeLivesR = 2;
     }
 
-    if(g.mode==='INVISIBLE WALL') {
-      const len=rand(.15,.20)*H;
-      g.wallY1=rand(70,H-25-len);
-      g.wallY2=g.wallY1+len;
+    if (g.mode === 'INVISIBLE WALL') {
+      const len = rand(.15, .20) * H;
+      g.wallY1 = rand(70, H - 25 - len);
+      g.wallY2 = g.wallY1 + len;
     }
 
-    if(g.mode==='SPEED BALL') {
-      g.boosts=makeZones(2);
+    if (g.mode === 'SPEED BALL') {
+      g.boosts = makeZones(2);
     }
 
-    if(g.mode==='GRAVITY') {
-      g.wells=makeZones(Math.random()<.5?1:2);
+    if (g.mode === 'GRAVITY') {
+      g.wells = makeZones(Math.random() < .5 ? 1 : 2);
     }
 
     const count =
-      g.mode==='DODGEBALL' ? 4 :
-      g.mode==='MULTI-BALL' ? 2 : 1;
+      g.mode === 'DODGEBALL' ? 4 :
+      g.mode === 'MULTI-BALL' ? 2 : 1;
 
-    for(let i=0;i<count;i++) {
-      let dir=direction,ox=0,oy=0;
+    for (let i = 0; i < count; i++) {
+      let dir = direction;
+      let ox = 0;
+      let oy = 0;
 
-      if(g.mode==='DODGEBALL') {
-        dir=i<2?1:-1;
-        ox=(i%2===0?-1:1)*75;
-        oy=(i-1.5)*42;
+      if (g.mode === 'DODGEBALL') {
+        dir = i < 2 ? 1 : -1;
+        ox = (i % 2 === 0 ? -1 : 1) * 75;
+        oy = (i - 1.5) * 42;
       }
 
-      if(g.mode==='MULTI-BALL') {
-        dir=i===0?1:-1;
-        oy=i===0?-45:45;
+      if (g.mode === 'MULTI-BALL') {
+        dir = i === 0 ? 1 : -1;
+        oy = i === 0 ? -45 : 45;
       }
 
-      if(g.mode==='DONT HIT JUICE') {
-        ox=direction*75;
+      if (g.mode === 'DONT HIT JUICE') {
+        ox = direction * 75;
       }
 
-      const angle=rand(-.45,.45);
-      const speed=BASE_SPEED;
+      const angle = rand(-.45, .45);
 
       g.balls.push({
-        x:W/2-g.ballSize/2+ox,
-        y:H/2-g.ballSize/2+oy,
-        vx:dir*speed*Math.cos(angle),
-        vy:speed*Math.sin(angle),
-        speed,
-        lastHitter:null,
-        boostInside:[]
+        x: W / 2 - g.ballSize / 2 + ox,
+        y: H / 2 - g.ballSize / 2 + oy,
+        vx: dir * BASE_SPEED * Math.cos(angle),
+        vy: BASE_SPEED * Math.sin(angle),
+        speed: BASE_SPEED,
+        lastHitter: null,
+        boostInside: []
       });
     }
 
-    g.countdown=3*FPS;
+    g.countdown = 3 * FPS;
 
-    setText(ui.modeLabel,'MODE: '+g.mode);
-    setText(ui.hint,hints[g.mode]);
-    setText(ui.score,`${g.scoreL} : ${g.scoreR}`);
+    setText(ui.modeLabel, 'MODE: ' + g.mode);
+    setText(ui.hint, hints[g.mode]);
+    setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
   }
 
   function makeZones(count) {
-    const zones=[],area=W*H;
+    const zones = [];
+    const area = W * H;
 
-    for(let i=0;i<count;i++) {
-      const frac=count===1?rand(.09,.104):rand(.045,.052);
-      const r=Math.sqrt(area*frac/Math.PI);
+    for (let i = 0; i < count; i++) {
+      const frac = count === 1 ? rand(.09, .104) : rand(.045, .052);
+      const r = Math.sqrt(area * frac / Math.PI);
 
-      let x=W/2,y=H/2;
+      let x = W / 2;
+      let y = H / 2;
 
-      for(let n=0;n<120;n++) {
-        x=rand(75+r,W-75-r);
-        y=rand(35+r,H-35-r);
+      for (let n = 0; n < 120; n++) {
+        x = rand(75 + r, W - 75 - r);
+        y = rand(35 + r, H - 35 - r);
 
-        if(
+        if (
           zones.every(
-            z=>Math.hypot(x-z.x,y-z.y)>r+z.r+24
+            z => Math.hypot(x - z.x, y - z.y) > r + z.r + 24
           )
         ) {
           break;
@@ -713,10 +821,12 @@
       }
 
       zones.push({
-        x,y,r,
-        active:false,
-        pull:0,
-        inside:false
+        x,
+        y,
+        r,
+        active: false,
+        pull: 0,
+        inside: false
       });
     }
 
@@ -724,236 +834,191 @@
   }
 
   function flap(side) {
-    const g=app.game;
+    const g = app.game;
 
-    if(!g||g.mode!=='FLAPPY BIRD') return;
+    if (!g || g.mode !== 'FLAPPY BIRD') return;
 
-    if(app.room && !app.isHost) {
+    if (app.room && !app.isHost) {
       app.roomChannel?.send({
-        type:'broadcast',
-        event:'flap',
-        payload:{playerId:app.user?.id}
+        type: 'broadcast',
+        event: 'flap',
+        payload: { playerId: app.user?.id }
       });
 
       return;
     }
 
-    if(side==='left') {
-      g.leftV=FLAP;
-      g.leftFlap=true;
+    if (side === 'left') {
+      g.leftV = -8.2;
+      g.leftFlap = true;
     } else {
-      g.rightV=-7.9;
-      g.rightFlap=true;
+      g.rightV = -7.9;
+      g.rightFlap = true;
     }
   }
 
   function movePaddles() {
-    const g=app.game;
+    const g = app.game;
 
-    const oldL=g.leftY;
-    const oldR=g.rightY;
+    if (g.mode === 'FLAPPY BIRD') {
+      g.leftV = clamp(g.leftV + .44, -20, 9.5);
+      g.rightV = clamp(g.rightV + .44, -20, 9.5);
 
-    if(g.mode==='FLAPPY BIRD') {
-      g.leftV=clamp(
-        g.leftV+FLAPPY_GRAVITY,
-        -20,
-        FLAP_MAX
-      );
+      g.leftY = clamp(g.leftY + g.leftV, 0, H - g.paddleH);
+      g.rightY = clamp(g.rightY + g.rightV, 0, H - g.paddleH);
 
-      g.rightV=clamp(
-        g.rightV+FLAPPY_GRAVITY,
-        -20,
-        FLAP_MAX
-      );
-
-      g.leftY=clamp(
-        g.leftY+g.leftV,
-        0,
-        H-g.paddleH
-      );
-
-      g.rightY=clamp(
-        g.rightY+g.rightV,
-        0,
-        H-g.paddleH
-      );
-
-      if(g.leftY===0||g.leftY===H-g.paddleH) {
-        g.leftV=0;
+      if (g.leftY === 0 || g.leftY === H - g.paddleH) {
+        g.leftV = 0;
       }
 
-      if(g.rightY===0||g.rightY===H-g.paddleH) {
-        g.rightV=0;
+      if (g.rightY === 0 || g.rightY === H - g.paddleH) {
+        g.rightV = 0;
       }
-
-      g.leftWing=
-        Math.abs(g.leftY-oldL)>.05
-          ?g.leftWing+.38
-          :g.leftWing*.85;
-
-      g.rightWing=
-        Math.abs(g.rightY-oldR)>.05
-          ?g.rightWing+.38
-          :g.rightWing*.85;
 
       return;
     }
 
-    if(app.isHost && app.room) {
-      if(app.localInput.up) g.leftY-=PADDLE_SPEED;
-      if(app.localInput.down) g.leftY+=PADDLE_SPEED;
+    if (app.isHost && app.room) {
+      if (app.localInput.up) g.leftY -= PADDLE_SPEED;
+      if (app.localInput.down) g.leftY += PADDLE_SPEED;
 
-      if(app.remoteInput.up) g.rightY-=PADDLE_SPEED;
-      if(app.remoteInput.down) g.rightY+=PADDLE_SPEED;
+      if (app.remoteInput.up) g.rightY -= PADDLE_SPEED;
+      if (app.remoteInput.down) g.rightY += PADDLE_SPEED;
 
-    } else if(app.room && !app.isHost) {
-      if(app.localInput.up) g.rightY-=PADDLE_SPEED;
-      if(app.localInput.down) g.rightY+=PADDLE_SPEED;
+    } else if (app.room && !app.isHost) {
+      if (app.localInput.up) g.rightY -= PADDLE_SPEED;
+      if (app.localInput.down) g.rightY += PADDLE_SPEED;
 
     } else {
-      if(app.playerCount===1) {
-        if(app.mouseActive) {
-          g.leftY=app.mouseY-g.paddleH/2;
-        } else {
-          if(app.localInput.up) g.leftY-=PADDLE_SPEED;
-          if(app.localInput.down) g.leftY+=PADDLE_SPEED;
-        }
-
-        const target=
-          g.balls.find(b=>b.vx>0)||g.balls[0];
-
-        if(target) {
-          if(
-            g.rightY+g.paddleH/2<
-            target.y+g.ballSize/2-8
-          ) {
-            g.rightY+=AI_SPEED;
-          } else if(
-            g.rightY+g.paddleH/2>
-            target.y+g.ballSize/2+8
-          ) {
-            g.rightY-=AI_SPEED;
-          }
-        }
-
+      if (app.mouseActive) {
+        g.leftY = app.mouseY - g.paddleH / 2;
       } else {
-        if(app.localInput.up) g.leftY-=PADDLE_SPEED;
-        if(app.localInput.down) g.leftY+=PADDLE_SPEED;
+        if (app.localInput.up) g.leftY -= PADDLE_SPEED;
+        if (app.localInput.down) g.leftY += PADDLE_SPEED;
+      }
 
-        if(app.remoteInput.up) g.rightY-=PADDLE_SPEED;
-        if(app.remoteInput.down) g.rightY+=PADDLE_SPEED;
+      const target = g.balls.find(b => b.vx > 0) || g.balls[0];
+
+      if (target) {
+        if (g.rightY + g.paddleH / 2 < target.y + g.ballSize / 2 - 8) {
+          g.rightY += AI_SPEED;
+        } else if (g.rightY + g.paddleH / 2 > target.y + g.ballSize / 2 + 8) {
+          g.rightY -= AI_SPEED;
+        }
       }
     }
 
-    g.leftY=clamp(g.leftY,0,H-g.paddleH);
-    g.rightY=clamp(g.rightY,0,H-g.paddleH);
+    g.leftY = clamp(g.leftY, 0, H - g.paddleH);
+    g.rightY = clamp(g.rightY, 0, H - g.paddleH);
   }
 
-  function bounce(ball,y,dir) {
-    const center=y+app.game.paddleH/2;
+  function bounce(ball, y, dir) {
+    const g = app.game;
+    const center = y + g.paddleH / 2;
 
-    const hit=clamp(
-      (ball.y+app.game.ballSize/2-center)/
-      (app.game.paddleH/2),
+    const hit = clamp(
+      (ball.y + g.ballSize / 2 - center) / (g.paddleH / 2),
       -1,
       1
     );
 
-    const angle=hit*Math.PI/3;
+    const angle = hit * Math.PI / 3;
 
-    ball.vx=dir*ball.speed*Math.cos(angle);
-    ball.vy=ball.speed*Math.sin(angle);
+    ball.vx = dir * ball.speed * Math.cos(angle);
+    ball.vy = ball.speed * Math.sin(angle);
   }
 
   function gravity(ball) {
-    const g=app.game;
-    const speed=Math.hypot(ball.vx,ball.vy);
+    const g = app.game;
+    const speed = Math.hypot(ball.vx, ball.vy);
 
-    let vx=ball.vx;
-    let vy=ball.vy;
-    let warped=false;
+    let vx = ball.vx;
+    let vy = ball.vy;
+    let warped = false;
 
-    for(const z of g.wells) {
-      z.active=false;
-      z.pull=0;
+    for (const z of g.wells) {
+      z.active = false;
+      z.pull = 0;
 
-      const dx=z.x-(ball.x+g.ballSize/2);
-      const dy=z.y-(ball.y+g.ballSize/2);
+      const dx = z.x - (ball.x + g.ballSize / 2);
+      const dy = z.y - (ball.y + g.ballSize / 2);
 
-      const dist=Math.hypot(dx,dy);
-      const touch=z.r+g.ballSize/2;
+      const dist = Math.hypot(dx, dy);
+      const touch = z.r + g.ballSize / 2;
 
-      if(dist<=touch&&dist>0) {
-        const p=clamp(1-dist/touch,0,1);
-        const turn=.028+Math.pow(p,1.8)*.185;
+      if (dist <= touch && dist > 0) {
+        const p = clamp(1 - dist / touch, 0, 1);
+        const turn = .028 + Math.pow(p, 1.8) * .185;
 
-        vx+=dx/dist*speed*turn;
-        vy+=dy/dist*speed*turn;
+        vx += dx / dist * speed * turn;
+        vy += dy / dist * speed * turn;
 
-        z.active=true;
-        z.pull=p;
-        warped=true;
+        z.active = true;
+        z.pull = p;
+        warped = true;
       }
     }
 
-    if(warped) {
-      const mag=Math.hypot(vx,vy);
+    if (warped) {
+      const mag = Math.hypot(vx, vy);
 
-      if(mag>0) {
-        ball.vx=vx/mag*speed;
-        ball.vy=vy/mag*speed;
-      }
-
-      if(Math.abs(ball.vx)<1.2) {
-        ball.vx=Math.sign(ball.vx||1)*1.2;
-
-        ball.vy=
-          Math.sign(ball.vy||1)*
-          Math.sqrt(Math.max(.1,speed*speed-1.44));
-
-        const m=Math.hypot(ball.vx,ball.vy);
-
-        ball.vx*=speed/m;
-        ball.vy*=speed/m;
+      if (mag > 0) {
+        ball.vx = vx / mag * speed;
+        ball.vy = vy / mag * speed;
       }
     }
   }
 
-  function point(direction) {
-    const g=app.game;
+  function respawn(ball, dir) {
+    const g = app.game;
+    const angle = rand(-.45, .45);
 
-    if(direction===1) {
+    ball.x = W / 2 - g.ballSize / 2;
+    ball.y = H / 2 - g.ballSize / 2 + choice([-45, 45]);
+
+    ball.speed = BASE_SPEED;
+    ball.vx = dir * BASE_SPEED * Math.cos(angle);
+    ball.vy = BASE_SPEED * Math.sin(angle);
+
+    ball.lastHitter = null;
+    ball.boostInside = [];
+  }
+
+  function point(direction) {
+    const g = app.game;
+
+    if (direction === 1) {
       g.scoreR++;
     } else {
       g.scoreL++;
     }
 
-    setText(ui.score,`${g.scoreL} : ${g.scoreR}`);
+    setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
 
-    if(g.scoreL>=WIN||g.scoreR>=WIN) {
-      g.over=true;
+    if (g.scoreL >= WIN || g.scoreR >= WIN) {
+      g.over = true;
       stopLoop();
 
       const title =
-        g.scoreL>=WIN
-          ?(app.room?'PLAYER 1 WINS!':'YOU WIN!')
-          :(app.room?'PLAYER 2 WINS!':'YOU LOSE...');
+        g.scoreL >= WIN
+          ? (app.room ? 'PLAYER 1 WINS!' : 'YOU WIN!')
+          : (app.room ? 'PLAYER 2 WINS!' : 'YOU LOSE...');
 
       show(ui.over);
+      setText(ui.overTitle, title);
 
-      setText(ui.overTitle,title);
       setText(
         ui.overScore,
         `Final Score: ${g.scoreL} - ${g.scoreR}`
       );
 
-      if(app.isHost&&app.room) {
+      if (app.isHost && app.room) {
         app.roomChannel?.send({
-          type:'broadcast',
-          event:'match-over',
-          payload:{
-            scoreL:g.scoreL,
-            scoreR:g.scoreR,
+          type: 'broadcast',
+          event: 'match-over',
+          payload: {
+            scoreL: g.scoreL,
+            scoreR: g.scoreR,
             title
           }
         });
@@ -965,162 +1030,134 @@
     setupRound(direction);
   }
 
-  function respawn(ball,dir) {
-    const g=app.game;
-    const angle=rand(-.45,.45);
-
-    ball.x=W/2-g.ballSize/2;
-    ball.y=H/2-g.ballSize/2+choice([-45,45]);
-
-    ball.speed=BASE_SPEED;
-    ball.vx=dir*BASE_SPEED*Math.cos(angle);
-    ball.vy=BASE_SPEED*Math.sin(angle);
-
-    ball.lastHitter=null;
-    ball.boostInside=[];
-  }
-
   function updateBalls() {
-    const g=app.game;
+    const g = app.game;
 
-    for(const b of [...g.balls]) {
-      const oldX=b.x;
+    for (const b of [...g.balls]) {
+      const oldX = b.x;
 
-      b.x+=b.vx;
-      b.y+=b.vy;
+      b.x += b.vx;
+      b.y += b.vy;
 
-      if(b.y<=0) {
-        b.y=0;
-        b.vy=Math.abs(b.vy);
+      if (b.y <= 0) {
+        b.y = 0;
+        b.vy = Math.abs(b.vy);
       }
 
-      if(b.y+g.ballSize>=H) {
-        b.y=H-g.ballSize;
-        b.vy=-Math.abs(b.vy);
+      if (b.y + g.ballSize >= H) {
+        b.y = H - g.ballSize;
+        b.vy = -Math.abs(b.vy);
       }
 
-      if(g.mode==='GRAVITY') {
+      if (g.mode === 'GRAVITY') {
         gravity(b);
       }
 
-      if(g.mode==='INVISIBLE WALL') {
-        const mid=W/2;
-        const cy=b.y+g.ballSize/2;
+      if (g.mode === 'INVISIBLE WALL') {
+        const mid = W / 2;
+        const cy = b.y + g.ballSize / 2;
 
-        const crossed=
-          (
-            oldX+g.ballSize<=mid &&
-            b.x+g.ballSize>=mid
-          ) ||
-          (
-            b.x<=mid &&
-            oldX>=mid
-          );
+        const crossed =
+          (oldX + g.ballSize <= mid && b.x + g.ballSize >= mid) ||
+          (b.x <= mid && oldX >= mid);
 
-        if(crossed&&cy>=g.wallY1&&cy<=g.wallY2) {
-          b.vx*=-1;
-          b.x=b.vx<0
-            ?mid-g.ballSize-1
-            :mid+1;
+        if (crossed && cy >= g.wallY1 && cy <= g.wallY2) {
+          b.vx *= -1;
+          b.x = b.vx < 0 ? mid - g.ballSize - 1 : mid + 1;
         }
       }
 
-      if(g.mode==='SPEED BALL') {
-        g.boosts.forEach((z,i)=>{
-          const inside=
+      if (g.mode === 'SPEED BALL') {
+        g.boosts.forEach((z, i) => {
+          const inside =
             Math.hypot(
-              b.x+g.ballSize/2-z.x,
-              b.y+g.ballSize/2-z.y
-            )<=z.r+g.ballSize/2;
+              b.x + g.ballSize / 2 - z.x,
+              b.y + g.ballSize / 2 - z.y
+            ) <= z.r + g.ballSize / 2;
 
-          if(inside&&!b.boostInside[i]) {
-            const f=rand(1.05,1.10);
+          if (inside && !b.boostInside[i]) {
+            const f = rand(1.05, 1.10);
 
-            b.vx*=f;
-            b.vy*=f;
-            b.speed*=f;
+            b.vx *= f;
+            b.vy *= f;
+            b.speed *= f;
           }
 
-          b.boostInside[i]=inside;
+          b.boostInside[i] = inside;
         });
       }
 
-      if(g.mode==='DONT HIT JUICE') {
-        const hit=
-          b.x+g.ballSize>=W/2-19 &&
-          b.x<=W/2+19 &&
-          b.y+g.ballSize>=g.juiceY-30 &&
-          b.y<=g.juiceY+30;
+      if (g.mode === 'DONT HIT JUICE') {
+        const hit =
+          b.x + g.ballSize >= W / 2 - 19 &&
+          b.x <= W / 2 + 19 &&
+          b.y + g.ballSize >= g.juiceY - 30 &&
+          b.y <= g.juiceY + 30;
 
-        if(hit) {
-          if(b.lastHitter==='LEFT') {
-            g.juiceLivesL--;
-          } else if(b.lastHitter==='RIGHT') {
-            g.juiceLivesR--;
-          }
+        if (hit) {
+          if (b.lastHitter === 'LEFT') g.juiceLivesL--;
+          else if (b.lastHitter === 'RIGHT') g.juiceLivesR--;
 
-          if(g.juiceLivesL<=0) {
+          if (g.juiceLivesL <= 0) {
             point(1);
             return;
           }
 
-          if(g.juiceLivesR<=0) {
+          if (g.juiceLivesR <= 0) {
             point(-1);
             return;
           }
 
-          respawn(b,choice([-1,1]));
-          g.countdown=90;
+          respawn(b, choice([-1, 1]));
+          g.countdown = 90;
           return;
         }
       }
 
-      if(g.mode==='DODGEBALL') {
-        if(b.x<=0) {
-          b.x=0;
-          b.vx=Math.abs(b.vx);
+      if (g.mode === 'DODGEBALL') {
+        if (b.x <= 0) {
+          b.x = 0;
+          b.vx = Math.abs(b.vx);
         }
 
-        if(b.x+g.ballSize>=W) {
-          b.x=W-g.ballSize;
-          b.vx=-Math.abs(b.vx);
+        if (b.x + g.ballSize >= W) {
+          b.x = W - g.ballSize;
+          b.vx = -Math.abs(b.vx);
         }
 
-        if(g.dodgeCoolL>0) g.dodgeCoolL--;
-        if(g.dodgeCoolR>0) g.dodgeCoolR--;
+        if (g.dodgeCoolL > 0) g.dodgeCoolL--;
+        if (g.dodgeCoolR > 0) g.dodgeCoolR--;
 
-        if(
-          g.dodgeCoolL===0 &&
-          b.x<=39 &&
-          b.x+g.ballSize>=25 &&
-          b.y+g.ballSize>=g.leftY &&
-          b.y<=g.leftY+g.paddleH
+        if (
+          g.dodgeCoolL === 0 &&
+          b.x <= 39 &&
+          b.x + g.ballSize >= 25 &&
+          b.y + g.ballSize >= g.leftY &&
+          b.y <= g.leftY + g.paddleH
         ) {
           g.dodgeLivesL--;
-          g.dodgeCoolL=18;
+          g.dodgeCoolL = 18;
+          b.x = 41;
+          b.vx = Math.abs(b.vx);
 
-          b.x=41;
-          b.vx=Math.abs(b.vx);
-
-          if(g.dodgeLivesL<=0) {
+          if (g.dodgeLivesL <= 0) {
             point(1);
             return;
           }
 
-        } else if(
-          g.dodgeCoolR===0 &&
-          b.x+g.ballSize>=W-39 &&
-          b.x<=W-25 &&
-          b.y+g.ballSize>=g.rightY &&
-          b.y<=g.rightY+g.paddleH
+        } else if (
+          g.dodgeCoolR === 0 &&
+          b.x + g.ballSize >= W - 39 &&
+          b.x <= W - 25 &&
+          b.y + g.ballSize >= g.rightY &&
+          b.y <= g.rightY + g.paddleH
         ) {
           g.dodgeLivesR--;
-          g.dodgeCoolR=18;
+          g.dodgeCoolR = 18;
+          b.x = W - 41 - g.ballSize;
+          b.vx = -Math.abs(b.vx);
 
-          b.x=W-41-g.ballSize;
-          b.vx=-Math.abs(b.vx);
-
-          if(g.dodgeLivesR<=0) {
+          if (g.dodgeLivesR <= 0) {
             point(-1);
             return;
           }
@@ -1129,55 +1166,55 @@
         continue;
       }
 
-      if(
-        b.vx<0 &&
-        b.x<=39 &&
-        b.x+g.ballSize>=25 &&
-        b.y+g.ballSize>=g.leftY &&
-        b.y<=g.leftY+g.paddleH
+      if (
+        b.vx < 0 &&
+        b.x <= 39 &&
+        b.x + g.ballSize >= 25 &&
+        b.y + g.ballSize >= g.leftY &&
+        b.y <= g.leftY + g.paddleH
       ) {
-        bounce(b,g.leftY,1);
-        b.x=39;
-        b.lastHitter='LEFT';
+        bounce(b, g.leftY, 1);
+        b.x = 39;
+        b.lastHitter = 'LEFT';
       }
 
-      if(
-        b.vx>0 &&
-        b.x+g.ballSize>=W-39 &&
-        b.x<=W-25 &&
-        b.y+g.ballSize>=g.rightY &&
-        b.y<=g.rightY+g.paddleH
+      if (
+        b.vx > 0 &&
+        b.x + g.ballSize >= W - 39 &&
+        b.x <= W - 25 &&
+        b.y + g.ballSize >= g.rightY &&
+        b.y <= g.rightY + g.paddleH
       ) {
-        bounce(b,g.rightY,-1);
-        b.x=W-39-g.ballSize;
-        b.lastHitter='RIGHT';
+        bounce(b, g.rightY, -1);
+        b.x = W - 39 - g.ballSize;
+        b.lastHitter = 'RIGHT';
       }
 
-      if(b.x+g.ballSize<0) {
-        if(g.mode==='MULTI-BALL') {
+      if (b.x + g.ballSize < 0) {
+        if (g.mode === 'MULTI-BALL') {
           g.multiLivesL--;
 
-          if(g.multiLivesL<=0) {
+          if (g.multiLivesL <= 0) {
             point(1);
             return;
           }
 
-          respawn(b,1);
+          respawn(b, 1);
         } else {
           point(1);
           return;
         }
 
-      } else if(b.x>W) {
-        if(g.mode==='MULTI-BALL') {
+      } else if (b.x > W) {
+        if (g.mode === 'MULTI-BALL') {
           g.multiLivesR--;
 
-          if(g.multiLivesR<=0) {
+          if (g.multiLivesR <= 0) {
             point(-1);
             return;
           }
 
-          respawn(b,-1);
+          respawn(b, -1);
         } else {
           point(-1);
           return;
@@ -1187,31 +1224,22 @@
   }
 
   function update() {
-    const g=app.game;
+    const g = app.game;
 
-    if(!g||g.paused||g.over) return;
+    if (!g || g.paused || g.over) return;
 
-    app.hue+=.006;
+    app.hue += .006;
 
-    if(g.countdown>0) {
+    if (g.countdown > 0) {
       g.countdown--;
     } else {
       movePaddles();
 
-      if(
-        g.mode==='FLAPPY BIRD' &&
-        app.playerCount===1 &&
-        g.rightY+g.paddleH/2>
-          g.balls[0].y+g.ballSize/2+14
-      ) {
-        g.rightV=-7.9;
-      }
+      if (g.mode === 'DONT HIT JUICE') {
+        g.juiceY += g.juiceV;
 
-      if(g.mode==='DONT HIT JUICE') {
-        g.juiceY+=g.juiceV;
-
-        if(g.juiceY<70||g.juiceY>H-25) {
-          g.juiceV*=-1;
+        if (g.juiceY < 70 || g.juiceY > H - 25) {
+          g.juiceV *= -1;
         }
       }
 
@@ -1221,303 +1249,248 @@
     draw();
   }
 
+  function rainbow(offset) {
+    return `hsl(${((app.hue * 360 + offset * 360) % 360 + 360) % 360} 100% 60%)`;
+  }
+
+  function drawPaddle(x, y, h, offset) {
+    ctx.fillStyle = rainbow(offset);
+    ctx.shadowBlur = 16;
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.fillRect(x, y, PW, h);
+    ctx.shadowBlur = 0;
+  }
+
   function draw() {
-    const g=app.game;
-    if(!g) return;
+    const g = app.game;
 
-    ctx.fillStyle='#09051b';
-    ctx.fillRect(0,0,W,H);
+    if (!g) return;
 
-    ctx.strokeStyle='#29233e';
-    ctx.lineWidth=3;
+    ctx.fillStyle = '#09051b';
+    ctx.fillRect(0, 0, W, H);
 
-    for(let y=10;y<H;y+=30) {
+    ctx.strokeStyle = '#29233e';
+    ctx.lineWidth = 3;
+
+    for (let y = 10; y < H; y += 30) {
       ctx.beginPath();
-      ctx.moveTo(W/2,y);
-      ctx.lineTo(W/2,y+15);
+      ctx.moveTo(W / 2, y);
+      ctx.lineTo(W / 2, y + 15);
       ctx.stroke();
     }
 
-    ctx.font='bold 13px Arial';
-    ctx.textAlign='center';
-    ctx.fillStyle='#f1c40f';
-    ctx.fillText('MODE: '+g.mode,W/2,22);
+    ctx.font = 'bold 13px Arial';
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f1c40f';
+    ctx.fillText('MODE: ' + g.mode, W / 2, 22);
 
-    ctx.font='bold 30px Arial';
-    ctx.fillStyle='white';
-    ctx.fillText(
-      `${g.scoreL}   :   ${g.scoreR}`,
-      W/2,
-      60
-    );
+    ctx.font = 'bold 30px Arial';
+    ctx.fillStyle = 'white';
+    ctx.fillText(`${g.scoreL}   :   ${g.scoreR}`, W / 2, 60);
 
-    if(g.mode==='SPEED BALL') {
-      g.boosts.forEach(z=>{
+    if (g.mode === 'SPEED BALL') {
+      g.boosts.forEach(z => {
         ctx.beginPath();
-        ctx.arc(z.x,z.y,z.r,0,Math.PI*2);
-        ctx.fillStyle='#351010';
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#351010';
         ctx.fill();
-
-        ctx.lineWidth=5;
-        ctx.strokeStyle='#ff3030';
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = '#ff3030';
         ctx.stroke();
       });
     }
 
-    if(g.mode==='GRAVITY') {
-      g.wells.forEach(z=>{
+    if (g.mode === 'GRAVITY') {
+      g.wells.forEach(z => {
         ctx.beginPath();
-        ctx.arc(z.x,z.y,z.r,0,Math.PI*2);
-
-        ctx.fillStyle='#22252c';
+        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fillStyle = '#22252c';
         ctx.fill();
-
-        ctx.lineWidth=2;
-        ctx.strokeStyle=z.active?'white':'#c8cdd6';
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = z.active ? 'white' : '#c8cdd6';
         ctx.stroke();
 
         ctx.beginPath();
-        ctx.arc(
-          z.x,
-          z.y,
-          3.5+z.pull*3.5,
-          0,
-          Math.PI*2
-        );
-
-        ctx.fillStyle='white';
+        ctx.arc(z.x, z.y, 3.5 + z.pull * 3.5, 0, Math.PI * 2);
+        ctx.fillStyle = 'white';
         ctx.fill();
       });
     }
 
-    if(g.mode==='INVISIBLE WALL') {
+    if (g.mode === 'INVISIBLE WALL') {
       ctx.save();
-
-      ctx.setLineDash([3,8]);
-      ctx.strokeStyle='#554b6b';
-      ctx.globalAlpha=.28;
-
+      ctx.setLineDash([3, 8]);
+      ctx.strokeStyle = '#554b6b';
+      ctx.globalAlpha = .28;
       ctx.beginPath();
-      ctx.moveTo(W/2,g.wallY1);
-      ctx.lineTo(W/2,g.wallY2);
+      ctx.moveTo(W / 2, g.wallY1);
+      ctx.lineTo(W / 2, g.wallY2);
       ctx.stroke();
-
       ctx.restore();
     }
 
-    if(g.mode==='DONT HIT JUICE') {
-      ctx.fillStyle='#ff2bd6';
-      ctx.fillRect(
-        W/2-16,
-        g.juiceY-30,
-        32,
-        60
-      );
+    if (g.mode === 'DONT HIT JUICE') {
+      ctx.fillStyle = '#ff2bd6';
+      ctx.fillRect(W / 2 - 16, g.juiceY - 30, 32, 60);
 
-      ctx.fillStyle='#00eaff';
-      ctx.fillRect(
-        W/2-7,
-        g.juiceY-20,
-        14,
-        40
-      );
+      ctx.fillStyle = '#00eaff';
+      ctx.fillRect(W / 2 - 7, g.juiceY - 20, 14, 40);
 
-      ctx.font='bold 12px Arial';
-      ctx.fillStyle='white';
-
-      ctx.fillText(
-        'JUICE',
-        W/2,
-        g.juiceY+4
-      );
+      ctx.font = 'bold 12px Arial';
+      ctx.fillStyle = 'white';
+      ctx.fillText('JUICE', W / 2, g.juiceY + 4);
 
       ctx.fillText(
         `P1 ♥ ${g.juiceLivesL}     P2 ♥ ${g.juiceLivesR}`,
-        W/2,
+        W / 2,
         85
       );
     }
 
-    if(g.mode==='MULTI-BALL') {
-      ctx.font='bold 12px Arial';
-      ctx.fillStyle='#ff8caa';
-
+    if (g.mode === 'MULTI-BALL') {
+      ctx.font = 'bold 12px Arial';
+      ctx.fillStyle = '#ff8caa';
       ctx.fillText(
         `P1 ♥ ${g.multiLivesL}     P2 ♥ ${g.multiLivesR}`,
-        W/2,
+        W / 2,
         85
       );
     }
 
-    if(g.mode==='DODGEBALL') {
-      ctx.font='bold 12px Arial';
-      ctx.fillStyle='#39ff14';
-
+    if (g.mode === 'DODGEBALL') {
+      ctx.font = 'bold 12px Arial';
+      ctx.fillStyle = '#39ff14';
       ctx.fillText(
         `P1 LIVES: ${g.dodgeLivesL}     P2 LIVES: ${g.dodgeLivesR}`,
-        W/2,
+        W / 2,
         85
       );
     }
 
-    drawPaddle(25,g.leftY,g.paddleH,0);
-    drawPaddle(W-25-PW,g.rightY,g.paddleH,.66);
+    drawPaddle(25, g.leftY, g.paddleH, 0);
+    drawPaddle(W - 25 - PW, g.rightY, g.paddleH, .66);
 
-    g.balls.forEach((b,i)=>{
+    g.balls.forEach((b, i) => {
       ctx.beginPath();
-
       ctx.arc(
-        b.x+g.ballSize/2,
-        b.y+g.ballSize/2,
-        g.ballSize/2,
+        b.x + g.ballSize / 2,
+        b.y + g.ballSize / 2,
+        g.ballSize / 2,
         0,
-        Math.PI*2
+        Math.PI * 2
       );
 
-      ctx.fillStyle=
-        g.mode==='DODGEBALL'
-          ?'#39ff14'
-          :rainbow(.33+i*.12);
+      ctx.fillStyle = g.mode === 'DODGEBALL'
+        ? '#39ff14'
+        : rainbow(.33 + i * .12);
 
       ctx.fill();
     });
 
-    if(g.countdown>0) {
-      ctx.font='bold 48px Arial';
-      ctx.fillStyle='white';
-
-      ctx.fillText(
-        Math.ceil(g.countdown/FPS),
-        W/2,
-        H/2+16
-      );
+    if (g.countdown > 0) {
+      ctx.font = 'bold 48px Arial';
+      ctx.fillStyle = 'white';
+      ctx.fillText(Math.ceil(g.countdown / FPS), W / 2, H / 2 + 16);
     }
 
-    if(g.paused) {
-      ctx.fillStyle='#0009';
-      ctx.fillRect(0,0,W,H);
-
-      ctx.font='bold 44px Arial';
-      ctx.fillStyle='white';
-
-      ctx.fillText('PAUSED',W/2,H/2);
+    if (g.paused) {
+      ctx.fillStyle = '#0009';
+      ctx.fillRect(0, 0, W, H);
+      ctx.font = 'bold 44px Arial';
+      ctx.fillStyle = 'white';
+      ctx.fillText('PAUSED', W / 2, H / 2);
     }
-  }
-
-  function drawPaddle(x,y,h,offset) {
-    ctx.fillStyle=rainbow(offset);
-    ctx.shadowBlur=16;
-    ctx.shadowColor=ctx.fillStyle;
-
-    ctx.fillRect(x,y,PW,h);
-
-    ctx.shadowBlur=0;
-  }
-
-  function rainbow(offset) {
-    return `hsl(${((app.hue*360+offset*360)%360+360)%360} 100% 60%)`;
   }
 
   function makeSnapshot() {
-    const g=app.game;
+    const g = app.game;
 
     return {
-      style:g.style,
-      mode:g.mode,
+      style: g.style,
+      mode: g.mode,
 
-      scoreL:g.scoreL,
-      scoreR:g.scoreR,
+      scoreL: g.scoreL,
+      scoreR: g.scoreR,
 
-      leftY:g.leftY,
-      rightY:g.rightY,
+      leftY: g.leftY,
+      rightY: g.rightY,
 
-      leftV:g.leftV,
-      rightV:g.rightV,
+      leftV: g.leftV,
+      rightV: g.rightV,
 
-      leftFlap:g.leftFlap,
-      rightFlap:g.rightFlap,
+      paddleH: g.paddleH,
+      ballSize: g.ballSize,
 
-      leftWing:g.leftWing,
-      rightWing:g.rightWing,
-
-      paddleH:g.paddleH,
-      ballSize:g.ballSize,
-
-      balls:g.balls.map(b=>({
+      balls: g.balls.map(b => ({
         ...b,
-        boostInside:[...(b.boostInside||[])]
+        boostInside: [...(b.boostInside || [])]
       })),
 
-      countdown:g.countdown,
+      countdown: g.countdown,
 
-      juiceY:g.juiceY,
-      juiceV:g.juiceV,
+      juiceY: g.juiceY,
+      juiceV: g.juiceV,
 
-      juiceLivesL:g.juiceLivesL,
-      juiceLivesR:g.juiceLivesR,
+      juiceLivesL: g.juiceLivesL,
+      juiceLivesR: g.juiceLivesR,
 
-      multiLivesL:g.multiLivesL,
-      multiLivesR:g.multiLivesR,
+      multiLivesL: g.multiLivesL,
+      multiLivesR: g.multiLivesR,
 
-      dodgeLivesL:g.dodgeLivesL,
-      dodgeLivesR:g.dodgeLivesR,
+      dodgeLivesL: g.dodgeLivesL,
+      dodgeLivesR: g.dodgeLivesR,
 
-      dodgeCoolL:g.dodgeCoolL,
-      dodgeCoolR:g.dodgeCoolR,
+      dodgeCoolL: g.dodgeCoolL,
+      dodgeCoolR: g.dodgeCoolR,
 
-      paused:g.paused,
-      over:g.over,
+      paused: g.paused,
+      over: g.over,
 
-      wallY1:g.wallY1,
-      wallY2:g.wallY2,
+      wallY1: g.wallY1,
+      wallY2: g.wallY2,
 
-      boosts:g.boosts.map(z=>({...z})),
-      wells:g.wells.map(z=>({...z}))
+      boosts: g.boosts.map(z => ({ ...z })),
+      wells: g.wells.map(z => ({ ...z }))
     };
   }
 
   function applyRemoteState(s) {
-    if(!app.game) return;
+    if (!app.game) return;
 
-    const g=app.game;
-
-    Object.assign(g,s);
-
+    Object.assign(app.game, s);
     draw();
   }
 
   function startLoop() {
     stopLoop();
 
-    app.running=true;
-    app.lastFrame=0;
+    app.running = true;
+    app.lastFrame = 0;
 
-    const frame=t=>{
-      if(!app.running) return;
+    const frame = t => {
+      if (!app.running) return;
 
-      if(!app.lastFrame) {
-        app.lastFrame=t;
+      if (!app.lastFrame) {
+        app.lastFrame = t;
       }
 
-      if(t-app.lastFrame>=1000/FPS) {
-        app.lastFrame=t;
+      if (t - app.lastFrame >= 1000 / FPS) {
+        app.lastFrame = t;
 
-        if(!app.room||app.isHost) {
+        if (!app.room || app.isHost) {
           update();
 
-          if(
+          if (
             app.room &&
             app.roomChannel &&
-            t-app.lastSync>50
+            t - app.lastSync > 50
           ) {
-            app.lastSync=t;
+            app.lastSync = t;
 
             app.roomChannel.send({
-              type:'broadcast',
-              event:'match-state',
-              payload:{
-                state:makeSnapshot()
-              }
+              type: 'broadcast',
+              event: 'match-state',
+              payload: { state: makeSnapshot() }
             });
           }
         } else {
@@ -1525,101 +1498,85 @@
         }
       }
 
-      app.raf=requestAnimationFrame(frame);
+      app.raf = requestAnimationFrame(frame);
     };
 
-    app.raf=requestAnimationFrame(frame);
+    app.raf = requestAnimationFrame(frame);
   }
 
   function stopLoop() {
-    app.running=false;
+    app.running = false;
 
-    if(app.raf) {
+    if (app.raf) {
       cancelAnimationFrame(app.raf);
     }
 
-    app.raf=0;
+    app.raf = 0;
   }
 
-  function startMatch(style,remote=false) {
-    app.gameMode=style;
-    app.playerCount=app.room?2:1;
+  function startMatch(style) {
+    app.gameMode = style;
+    app.playerCount = app.room ? 2 : 1;
 
-    newGame(style,remote);
+    newGame(style);
 
     show(ui.game);
 
-    const leftPlayer=app.roomPlayers.find(
-      p=>p.player_id===app.user?.id
-    );
-
-    const rightPlayer=app.roomPlayers.find(
-      p=>p.player_id!==app.user?.id
+    const rightPlayer = app.roomPlayers.find(
+      p => p.player_id !== app.user?.id
     );
 
     setText(
       ui.p1Name,
       app.room
-        ?'P1: '+(
-          app.isHost
-            ?app.nickname
-            :(rightPlayer?.nickname||'Player 1')
-        )
-        :'YOU'
+        ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1')
+        : 'YOU'
     );
 
     setText(
       ui.p2Name,
       app.room
-        ?'P2: '+(
-          app.isHost
-            ?(rightPlayer?.nickname||'Player 2')
-            :app.nickname
-        )
-        :'CPU'
+        ? 'P2: ' + (app.isHost ? rightPlayer?.nickname || 'Player 2' : app.nickname)
+        : 'CPU'
     );
 
     startLoop();
   }
 
   function sendInput() {
-    if(!app.room||!app.roomChannel||app.isHost) return;
+    if (!app.room || !app.roomChannel || app.isHost) return;
 
     app.roomChannel.send({
-      type:'broadcast',
-      event:'input',
-      payload:{
-        playerId:app.user.id,
-        input:app.localInput
+      type: 'broadcast',
+      event: 'input',
+      payload: {
+        playerId: app.user.id,
+        input: app.localInput
       }
     });
   }
 
-  function setKey(key,down) {
-    const k=key.toLowerCase();
+  function setKey(key, down) {
+    const k = key.toLowerCase();
 
-    if(k==='w'||k==='arrowup') {
-      app.localInput.up=down;
+    if (k === 'w' || k === 'arrowup') {
+      app.localInput.up = down;
     }
 
-    if(k==='s'||k==='arrowdown') {
-      app.localInput.down=down;
+    if (k === 's' || k === 'arrowdown') {
+      app.localInput.down = down;
     }
 
-    if(k==='p'&&down&&app.game) {
-      app.game.paused=!app.game.paused;
+    if ((k === 'p' || k === 'escape') && down && app.game) {
+      app.game.paused = !app.game.paused;
     }
 
-    if(k==='escape'&&down&&app.game) {
-      app.game.paused=!app.game.paused;
-    }
-
-    if(
-      (k===' '||k==='arrowup'||k==='w') &&
+    if (
+      (k === ' ' || k === 'arrowup' || k === 'w') &&
       down &&
-      app.game?.mode==='FLAPPY BIRD'
+      app.game?.mode === 'FLAPPY BIRD'
     ) {
-      if(app.room&&!app.isHost) {
+      if (app.room && !app.isHost) {
         flap('right');
       } else {
         flap('left');
@@ -1629,129 +1586,120 @@
     sendInput();
   }
 
-  window.addEventListener('keydown',e=>{
-    if(['ArrowUp','ArrowDown',' '].includes(e.key)) {
+  window.addEventListener('keydown', e => {
+    if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
       e.preventDefault();
     }
 
-    if(!app.pressed.has(e.key)) {
-      setKey(e.key,true);
+    if (!app.pressed.has(e.key)) {
+      setKey(e.key, true);
     }
 
     app.pressed.add(e.key);
   });
 
-  window.addEventListener('keyup',e=>{
+  window.addEventListener('keyup', e => {
     app.pressed.delete(e.key);
-    setKey(e.key,false);
+    setKey(e.key, false);
   });
 
-  ui.canvas.addEventListener('mousemove',e=>{
-    const r=ui.canvas.getBoundingClientRect();
-
-    app.mouseY=(e.clientY-r.top)*H/r.height;
-    app.mouseActive=true;
+  ui.canvas.addEventListener('mousemove', e => {
+    const r = ui.canvas.getBoundingClientRect();
+    app.mouseY = (e.clientY - r.top) * H / r.height;
+    app.mouseActive = true;
   });
 
-  ui.canvas.addEventListener('mouseleave',()=>{
-    app.mouseActive=false;
+  ui.canvas.addEventListener('mouseleave', () => {
+    app.mouseActive = false;
   });
 
-  ui.canvas.addEventListener('click',()=>{
-    if(app.game?.mode==='FLAPPY BIRD') {
-      if(app.room&&!app.isHost) {
-        flap('right');
-      } else {
-        flap('left');
-      }
+  ui.canvas.addEventListener('click', () => {
+    if (app.game?.mode === 'FLAPPY BIRD') {
+      if (app.room && !app.isHost) flap('right');
+      else flap('left');
     }
   });
 
-  ui.canvas.addEventListener('touchstart',e=>{
+  ui.canvas.addEventListener('touchstart', e => {
     e.preventDefault();
 
-    if(app.game?.mode==='FLAPPY BIRD') {
-      if(app.room&&!app.isHost) {
-        flap('right');
-      } else {
-        flap('left');
-      }
-
-    } else if(e.touches[0]) {
-      const r=ui.canvas.getBoundingClientRect();
-
-      app.mouseY=
-        (e.touches[0].clientY-r.top)*H/r.height;
-
-      app.mouseActive=true;
+    if (app.game?.mode === 'FLAPPY BIRD') {
+      if (app.room && !app.isHost) flap('right');
+      else flap('left');
+    } else if (e.touches[0]) {
+      const r = ui.canvas.getBoundingClientRect();
+      app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
+      app.mouseActive = true;
     }
-  },{passive:false});
+  }, { passive: false });
 
-  ui.canvas.addEventListener('touchmove',e=>{
-    if(e.touches[0]&&app.game?.mode!=='FLAPPY BIRD') {
-      const r=ui.canvas.getBoundingClientRect();
-
-      app.mouseY=
-        (e.touches[0].clientY-r.top)*H/r.height;
+  ui.canvas.addEventListener('touchmove', e => {
+    if (e.touches[0] && app.game?.mode !== 'FLAPPY BIRD') {
+      const r = ui.canvas.getBoundingClientRect();
+      app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
     }
-  },{passive:true});
+  }, { passive: true });
 
-  ui.hostBtn?.addEventListener('click',hostParty);
-  ui.joinBtn?.addEventListener('click',joinParty);
-  ui.leaveBtn?.addEventListener('click',leaveParty);
+  // Main menu button connections.
+  ui.hostBtn?.addEventListener('click', hostParty);
+  ui.joinBtn?.addEventListener('click', joinParty);
+  ui.leaveBtn?.addEventListener('click', leaveParty);
 
-  ui.startBtn?.addEventListener('click',renderStyle);
+  ui.startBtn?.addEventListener('click', renderStyle);
 
-  ui.normalBtn?.addEventListener('click',()=>{
-    app.gameMode='NORMAL';
+  ui.normalBtn?.addEventListener('click', () => {
+    app.gameMode = 'NORMAL';
 
-    if(app.room&&app.isHost) {
+    if (app.room && app.isHost) {
       startHostedGame();
     } else {
       startMatch('NORMAL');
     }
   });
 
-  ui.chaosBtn?.addEventListener('click',()=>{
-    app.gameMode='CHAOS';
+  ui.chaosBtn?.addEventListener('click', () => {
+    app.gameMode = 'CHAOS';
 
-    if(app.room&&app.isHost) {
+    if (app.room && app.isHost) {
       startHostedGame();
     } else {
       startMatch('CHAOS');
     }
   });
 
-  ui.backBtn?.addEventListener('click',()=>{
-    show(app.room?ui.lobby:ui.home);
+  ui.backBtn?.addEventListener('click', () => {
+    show(app.room ? ui.lobby : ui.home);
   });
 
-  ui.mainMenuBtn?.addEventListener('click',()=>{
+  function goToMainMenu() {
     stopLoop();
 
-    if(app.room) {
+    if (app.room) {
       leaveParty();
     } else {
       show(ui.home);
     }
-  });
+  }
 
-  ui.playAgainBtn?.addEventListener('click',()=>{
-    if(app.room) {
-      if(app.isHost) {
+  ui.mainMenuBtn?.addEventListener('click', goToMainMenu);
+  ui.gameoverMenuBtn?.addEventListener('click', goToMainMenu);
+
+  ui.playAgainBtn?.addEventListener('click', () => {
+    if (app.room) {
+      if (app.isHost) {
         startHostedGame();
       } else {
-        alert('Wait for the host to start the next round.');
+        alert('Wait for the host to start the next game.');
       }
     } else {
       startMatch(app.gameMode);
     }
   });
 
-  if(client) {
-    client.auth.onAuthStateChange((_event,session)=>{
-      if(session?.user) {
-        app.user=session.user;
+  if (client) {
+    client.auth.onAuthStateChange((_event, session) => {
+      if (session?.user) {
+        app.user = session.user;
       }
     });
   }
