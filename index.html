@@ -1,10 +1,9 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rainbow Pong - Chaos Edition</title>
+  <title>Rainbow Pong</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -32,7 +31,6 @@
 
   <section id="home-screen" class="screen hidden">
     <h1 class="rainbow-title">RAINBOW PONG</h1>
-    <p class="subtitle">CHAOS EDITION</p>
     <div class="menu-rally">
       <div class="mini-paddle left"></div>
       <div class="mini-ball"></div>
@@ -53,8 +51,38 @@
       </div>
     </div>
     <button id="account-button" class="account-button">ACCOUNT</button>
+    <button id="help-button" class="help-button" aria-label="Help and instructions">?</button>
+    <div id="help-panel" class="help-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="help-card">
+        <button id="help-close-button" class="help-close" aria-label="Close help">×</button>
+        <h2 id="help-title">HOW TO PLAY</h2>
+        <div class="help-section">
+          <h3>GAMEPLAY</h3>
+          <p>Score by getting the ball past your opponent’s paddle. The first player to reach 7 points wins.</p>
+        </div>
+        <div class="help-section">
+          <h3>CONTROLS</h3>
+          <p><strong>1 Player:</strong> Move with W/S, the arrow keys, or your mouse.</p>
+          <p><strong>2 Players (Local):</strong> Player 1 uses W/S. Player 2 uses the Up/Down arrow keys.</p>
+          <p><strong>Online:</strong> Use W/S or the Up/Down arrow keys to move your paddle.</p>
+          <p><strong>Pause:</strong> Press P or Escape. Online matches are paused by the host.</p>
+        </div>
+        <div class="help-section">
+          <h3>GAME MODES</h3>
+          <p><strong>Normal:</strong> Classic Pong.</p>
+          <p><strong>Chaos:</strong> Each round features a random special mode with its own rules.</p>
+        </div>
+        <div class="help-section">
+          <h3>ONLINE PARTIES</h3>
+          <p>Host a party and share the room code, or enter a friend’s code to join. Both players must press READY UP before the host can start. If either player leaves or a match ends, return to the lobby and ready up again.</p>
+        </div>
+        <div class="help-section" id="future-help-section">
+          <h3>MORE FEATURES</h3>
+          <p>Information about future features will appear here.</p>
+        </div>
+      </div>
+    </div>
     <p id="home-message" class="message"></p>
-    <p class="controls-note">1P: W/S, Arrow Keys, or Mouse • 2P: P1 W/S | P2 Arrow Keys • P to Pause</p>
   </section>
 
   <section id="lobby-screen" class="screen hidden">
@@ -63,7 +91,8 @@
     <div id="room-code">-----</div>
     <ul id="player-list"></ul>
     <p id="lobby-message" class="message"></p>
-    <button id="start-button">START GAME</button>
+    <button id="ready-button" class="cyan" disabled>READY UP</button>
+    <button id="start-button" disabled>WAITING FOR BOTH PLAYERS</button>
     <button id="leave-button" class="pink">LEAVE PARTY</button>
   </section>
 
