@@ -1,4 +1,3 @@
-
 * {
     box-sizing: border-box;
 }
@@ -94,11 +93,13 @@ h1 {
 .mini-paddle.left {
     background: var(--pink);
     box-shadow: 0 0 20px var(--pink);
+    animation: leftPaddle 1.15s ease-in-out infinite alternate;
 }
 
 .mini-paddle.right {
     background: var(--blue);
     box-shadow: 0 0 20px var(--blue);
+    animation: rightPaddle 1.35s ease-in-out infinite alternate;
 }
 
 .mini-ball {
@@ -109,7 +110,7 @@ h1 {
     box-shadow: 0 0 20px white;
     position: absolute;
     left: 10%;
-    animation: rally 2s ease-in-out infinite alternate;
+    animation: rally 1.35s linear infinite alternate;
 }
 
 input {
@@ -225,9 +226,23 @@ button:active {
 }
 
 #gameover-title {
-    color: #ff56cb;
-    text-shadow: 0 0 20px #ff35bd;
+    position: relative;
+    z-index: 1;
+    color: #f1c40f;
+    text-shadow: 0 0 20px currentColor;
 }
+
+.gameover-screen { position: relative; isolation: isolate; }
+.gameover-screen > :not(.end-particles) { position: relative; z-index: 1; }
+.gameover-screen.loss { background: #0d131a; }
+.gameover-screen.loss #gameover-title { color: #5dade2; text-shadow: 0 0 20px #3498db; }
+.gameover-screen.win { background: #161224; }
+.gameover-subtitle { color: #2ecc71; font-style: italic; }
+.gameover-screen.loss .gameover-subtitle { color: #85929e; }
+.end-particles { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
+.end-particles span { position: absolute; top: -24px; display: block; animation: endFall linear infinite; }
+.end-particles .confetti { border-radius: 1px; animation-name: endFall, endSpin; animation-timing-function: linear, ease-in-out; animation-iteration-count: infinite, infinite; }
+.end-particles .rain { width: 2px !important; border-radius: 2px; background: #5dade2 !important; opacity: .7; transform: rotate(12deg); }
 
 @keyframes rainbow {
     0% { background-position: 0% 50%; }
@@ -235,9 +250,14 @@ button:active {
 }
 
 @keyframes rally {
-    from { left: 10%; }
-    to { left: 85%; }
+    0% { left: 10%; transform: translateY(18px); }
+    48% { transform: translateY(-22px); }
+    100% { left: 85%; transform: translateY(14px); }
 }
+@keyframes leftPaddle { from { transform: translateY(-13px); } to { transform: translateY(15px); } }
+@keyframes rightPaddle { from { transform: translateY(14px); } to { transform: translateY(-12px); } }
+@keyframes endFall { from { translate: 0 -5%; } to { translate: 0 115vh; } }
+@keyframes endSpin { from { rotate: 0deg; } to { rotate: 720deg; } }
 
 @keyframes appear {
     from {
@@ -267,3 +287,44 @@ button:active {
         font-size: 32px;
     }
 }
+
+/* Tkinter-inspired account, menu, and match presentation */
+:root { --deep:#09051b; --green:#39ff88; --yellow:#f1c40f; }
+body { background: radial-gradient(circle at 50% 18%, #251746 0%, #09051b 58%); }
+.screen { position:relative; overflow:hidden; background:rgba(9,5,27,.96); border:1px solid #4b1f85; border-radius:8px; box-shadow:0 0 30px rgba(0,234,255,.10); }
+h1 { color:#fff; }
+.subtitle { color:#00eaff; letter-spacing:4px; font-size:14px; }
+button { border-radius:3px; min-width:220px; padding:12px 18px; background:#8a2bff; color:#09051b; box-shadow:0 0 12px rgba(138,43,255,.22); }
+button.green { background:#39ff88; color:#09051b; }
+button.cyan { background:#00eaff; color:#09051b; }
+button.pink { background:#ff4d9d; color:#09051b; }
+button:disabled { opacity:.55; cursor:wait; }
+input { border-radius:3px; background:#100b24; border-color:#554777; }
+.menu-rally { max-width:470px; height:115px; margin:15px auto 8px; border-top:1px solid #26154c; border-bottom:1px solid #26154c; }
+.mini-paddle { border-radius:0; height:60px; width:15px; }
+.mini-ball { animation:rally 2.4s ease-in-out infinite alternate; box-shadow:0 0 8px #fff,0 0 18px #ff8a00; }
+.welcome { color:#00eaff; font-weight:bold; letter-spacing:1px; }
+.small-note,.controls-note { color:#b8a9ff; font-size:12px; }
+.message { min-height:22px; color:#ff7bd5; font-size:13px; }
+.online-panel { max-width:480px; margin:20px auto 8px; padding:12px; border-top:1px solid #302052; }
+.online-panel p { color:#b8a9ff; letter-spacing:2px; font-weight:bold; }
+.online-panel input { margin:9px auto; }
+.account-button { min-width:200px; background:#8a2bff; color:white; }
+.game-screen { width:min(900px,100%); padding:22px 20px; }
+#game-canvas { border:0; border-radius:0; box-shadow:none; background:#09051b; }
+#mode-label { color:#f1c40f; letter-spacing:1px; }
+#game-hint { color:#777; font-size:12px; }
+.game-controls { display:flex; justify-content:center; flex-wrap:wrap; }
+.game-controls button { min-width:140px; }
+.pause-panel { position:absolute; z-index:5; top:50%; left:50%; transform:translate(-50%,-50%); width:min(340px,90%); padding:22px 16px; background:#140c2e; border:2px solid #00eaff; box-shadow:0 0 30px #000; }
+.pause-panel h2 { margin:4px; color:white; }
+.pause-panel p { color:#b8a9ff; font-size:12px; }
+.pause-panel button { display:block; width:90%; margin:7px auto; }
+#room-code { color:#f1c40f; }
+#player-list { list-style:none; color:#fff; }
+#player-list li { padding:6px; }
+@media (max-width:600px) { .menu-buttons { display:flex; flex-direction:column; align-items:center; } .online-panel { padding:6px; } .game-screen { padding:12px 6px; } }
+#gameover-screen::before { content:""; position:absolute; inset:0; pointer-events:none; opacity:.32; background:repeating-linear-gradient(115deg, transparent 0 22px, rgba(255,75,190,.65) 23px 25px, transparent 26px 48px); animation:celebrate 2.5s linear infinite; }
+#gameover-screen h1,#gameover-screen p,#gameover-screen button { position:relative; z-index:1; }
+#gameover-title { color:#f1c40f; text-shadow:0 0 18px #f1c40f; }
+@keyframes celebrate { from { transform:translateY(-28px); } to { transform:translateY(28px); } }
