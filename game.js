@@ -888,6 +888,7 @@
 
       dodgeCoolL: 0,
       dodgeCoolR: 0,
+      lifeBreaks: [],
       aiFlapCooldown: 0,
 
       wallY1: 0,
@@ -1130,6 +1131,20 @@
     ball.vy = ball.speed * Math.sin(angle);
   }
 
+  function loseLife(side, livesAfterLoss) {
+    const g = app.game;
+    if (!g) return;
+    const centerX = side === 'LEFT' ? W / 4 : W * 3 / 4;
+    const heartX = centerX + (livesAfterLoss >= 1 ? 17 : -17);
+    g.lifeBreaks ||= [];
+    g.lifeBreaks.push({
+      x: heartX,
+      y: 88,
+      age: 0,
+      seed: Math.random() * Math.PI * 2
+    });
+  }
+
   function respawn(ball, dir) {
     const g = app.game;
     const angle = rand(-.45, .45);
@@ -1271,8 +1286,13 @@
           b.y <= g.juiceY + 30;
 
         if (hit) {
-          if (b.lastHitter === 'LEFT') g.juiceLivesL--;
-          else if (b.lastHitter === 'RIGHT') g.juiceLivesR--;
+          if (b.lastHitter === 'LEFT') {
+            g.juiceLivesL--;
+            loseLife('LEFT', g.juiceLivesL);
+          } else if (b.lastHitter === 'RIGHT') {
+            g.juiceLivesR--;
+            loseLife('RIGHT', g.juiceLivesR);
+          }
 
           if (g.juiceLivesL <= 0) {
             point(1);
@@ -1312,6 +1332,7 @@
           b.y <= g.leftY + g.paddleH
         ) {
           g.dodgeLivesL--;
+          loseLife('LEFT', g.dodgeLivesL);
           g.dodgeCoolL = 18;
           b.x = 41;
           b.vx = Math.abs(b.vx);
@@ -1329,6 +1350,7 @@
           b.y <= g.rightY + g.paddleH
         ) {
           g.dodgeLivesR--;
+          loseLife('RIGHT', g.dodgeLivesR);
           g.dodgeCoolR = 18;
           b.x = W - 41 - g.ballSize;
           b.vx = -Math.abs(b.vx);
@@ -1369,6 +1391,7 @@
       if (b.x + g.ballSize < 0) {
         if (g.mode === 'MULTI-BALL') {
           g.multiLivesL--;
+          loseLife('LEFT', g.multiLivesL);
 
           if (g.multiLivesL <= 0) {
             point(1);
@@ -1384,6 +1407,7 @@
       } else if (b.x > W) {
         if (g.mode === 'MULTI-BALL') {
           g.multiLivesR--;
+          loseLife('RIGHT', g.multiLivesR);
 
           if (g.multiLivesR <= 0) {
             point(-1);
@@ -1404,6 +1428,10 @@
     if (!g || g.paused || g.over) return;
 
     app.hue += .006;
+    if (g.lifeBreaks?.length) {
+      g.lifeBreaks.forEach(effect => { effect.age++; });
+      g.lifeBreaks = g.lifeBreaks.filter(effect => effect.age < 30);
+    }
 
     if (g.countdown > 0) {
       g.countdown--;
@@ -1435,9 +1463,7 @@
     ctx.shadowBlur = 0;
   }
 
-  function drawHeart(cx, cy, active = true) {
-    ctx.save();
-    ctx.translate(cx, cy);
+  function heartPath() {
     ctx.beginPath();
     ctx.moveTo(0, 8);
     ctx.bezierCurveTo(-17, -2, -10, -13, -3, -8);
@@ -1445,17 +1471,74 @@
     ctx.bezierCurveTo(0, -3, 0, -6, 3, -8);
     ctx.bezierCurveTo(10, -13, 17, -2, 0, 8);
     ctx.closePath();
-    ctx.fillStyle = active ? '#ff1e38' : '#1d1418';
-    ctx.strokeStyle = active ? '#b81424' : '#4a232b';
-    ctx.lineWidth = 1.5;
-    if (active) { ctx.shadowBlur = 12; ctx.shadowColor = '#ff1e38'; }
-    ctx.fill(); ctx.stroke();
+  }
+
+  function drawHeart(cx, cy, active = true) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    heartPath();
+    ctx.lineWidth = active ? 1.8 : 2;
+    if (active) {
+      ctx.fillStyle = '#ff1e38';
+      ctx.strokeStyle = '#ff7585';
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = '#ff1e38';
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.setLineDash([2.5, 3.5]);
+      ctx.strokeStyle = 'rgba(255,115,135,.72)';
+      ctx.fillStyle = 'rgba(255,30,56,.035)';
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
   function drawLifePair(centerX, y, lives) {
     drawHeart(centerX - 17, y, lives >= 1);
     drawHeart(centerX + 17, y, lives >= 2);
+  }
+
+  function drawLifeBreaks() {
+    const effects = app.game?.lifeBreaks || [];
+    effects.forEach(effect => {
+      const progress = effect.age / 30;
+      const alpha = Math.max(0, 1 - progress);
+      ctx.save();
+      ctx.translate(effect.x, effect.y);
+      ctx.globalAlpha = alpha;
+      // A quick fracture line flashes through the heart before its fragments scatter.
+      ctx.strokeStyle = '#fff0f2';
+      ctx.lineWidth = 2.4 * (1 - progress);
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = '#ff334f';
+      ctx.beginPath();
+      ctx.moveTo(-2, -9);
+      ctx.lineTo(3, -3);
+      ctx.lineTo(-3, 2);
+      ctx.lineTo(2, 8);
+      ctx.stroke();
+
+      for (let i = 0; i < 7; i++) {
+        const angle = effect.seed + i * Math.PI * 2 / 7;
+        const distance = 5 + progress * (19 + (i % 3) * 4);
+        const px = Math.cos(angle) * distance;
+        const py = Math.sin(angle) * distance + progress * progress * 10;
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(angle + progress * 2);
+        ctx.fillStyle = i % 2 ? '#ff6b80' : '#ffd5dc';
+        ctx.beginPath();
+        ctx.moveTo(0, -3.5);
+        ctx.lineTo(2.5, 2.5);
+        ctx.lineTo(-2.5, 2.5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    });
   }
 
   function draw() {
@@ -1519,14 +1602,11 @@
     }
 
     if (g.mode === 'DODGEBALL') {
-      ctx.font = 'bold 12px Arial';
-      ctx.fillStyle = '#39ff14';
-      ctx.fillText(
-        `${app.playerCount === 1 ? 'YOU' : 'P1'} LIVES: ${g.dodgeLivesL}     ${app.playerCount === 1 ? 'CPU' : 'P2'} LIVES: ${g.dodgeLivesR}`,
-        W / 2,
-        85
-      );
+      drawLifePair(W / 4, 88, g.dodgeLivesL);
+      drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
     }
+
+    drawLifeBreaks();
 
     drawPaddle(25, g.leftY, g.paddleH, 0);
     drawPaddle(W - 25 - PW, g.rightY, g.paddleH, .66);
@@ -1600,6 +1680,7 @@
 
       dodgeLivesL: g.dodgeLivesL,
       dodgeLivesR: g.dodgeLivesR,
+      lifeBreaks: (g.lifeBreaks || []).map(effect => ({ ...effect })),
 
       dodgeCoolL: g.dodgeCoolL,
       dodgeCoolR: g.dodgeCoolR,
@@ -1687,7 +1768,7 @@
       p => p.player_id !== app.user?.id
     );
 
-    setText(ui.p1Name, app.room ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1') : (app.playerCount === 2 ? 'P1' : 'YOU'));
+    setText(ui.p1Name, app.room ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1') : (app.playerCount === 2 ? 'P1' : (app.currentAccount || app.nickname || 'Player')));
 
     setText(ui.p2Name, app.room ? 'P2: ' + (app.isHost ? rightPlayer?.nickname || 'Player 2' : app.nickname) : (app.playerCount === 2 ? 'P2' : 'CPU'));
 
