@@ -1,4 +1,3 @@
-
 * {
     box-sizing: border-box;
 }
@@ -684,5 +683,129 @@ input {
     .menu-rally .mini-ball,
     .menu-rally .mini-paddle {
         animation-duration: 5s;
+    }
+}
+
+/* Homepage help panel and ready-up lobby */
+#home-screen {
+    padding-top: 28px;
+}
+
+#home-screen > .rainbow-title {
+    font-size: clamp(48px, 8vw, 82px);
+    line-height: 1.05;
+    margin: 12px 0 18px;
+    letter-spacing: 2px;
+}
+
+.help-button {
+    position: absolute;
+    top: 14px;
+    right: 14px;
+    min-width: 42px;
+    width: 42px;
+    height: 42px;
+    margin: 0;
+    padding: 0;
+    border-radius: 50%;
+    background: #00eaff;
+    color: #09051b;
+    font-size: 24px;
+    line-height: 1;
+    z-index: 3;
+}
+
+.help-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    background: rgba(3, 2, 12, .84);
+    backdrop-filter: blur(7px);
+}
+
+.help-card {
+    position: relative;
+    width: min(620px, 100%);
+    max-height: min(82vh, 760px);
+    overflow-y: auto;
+    padding: 28px 24px;
+    text-align: left;
+    background: #100b24;
+    border: 1px solid #00eaff;
+    box-shadow: 0 0 35px rgba(0,234,255,.18);
+    border-radius: 8px;
+}
+
+.help-card h2 {
+    margin: 0 48px 20px 0;
+    text-align: center;
+    color: #00eaff;
+    letter-spacing: 2px;
+}
+
+.help-section {
+    padding: 12px 0;
+    border-top: 1px solid #302052;
+}
+
+.help-section h3 {
+    margin: 0 0 8px;
+    color: #f1c40f;
+    font-size: 14px;
+    letter-spacing: 1.5px;
+}
+
+.help-section p {
+    margin: 7px 0;
+    color: #d8d2ec;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.help-section strong {
+    color: #00eaff;
+}
+
+.help-close {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    min-width: 38px;
+    width: 38px;
+    height: 38px;
+    margin: 0;
+    padding: 0;
+    background: #ff4d9d;
+    color: #09051b;
+    font-size: 26px;
+}
+
+#ready-button {
+    background: #00eaff;
+    color: #09051b;
+}
+
+#start-button:disabled,
+#ready-button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+    transform: none;
+    box-shadow: none;
+}
+
+#player-list li {
+    line-height: 1.5;
+}
+
+@media (max-width: 600px) {
+    .help-card {
+        padding: 24px 16px;
+    }
+    #home-screen > .rainbow-title {
+        font-size: clamp(42px, 11vw, 62px);
     }
 }
