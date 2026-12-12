@@ -1,4 +1,3 @@
-
 /* RAINBOW PONG: CHAOS EDITION
    Browser multiplayer version
    Host simulates the game; guest sends controls.
@@ -17,7 +16,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'GRAVITY'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL'
   ];
 
   const $ = s => document.querySelector(s);
@@ -37,11 +36,32 @@
   }
 
   const ui = {
+    auth: byId('auth-screen'),
+    account: byId('account-screen'),
     home: byId('home-screen'),
     lobby: byId('lobby-screen'),
     style: byId('style-screen'),
     game: byId('game-screen'),
     over: byId('gameover-screen'),
+    pausePanel: byId('pause-panel'),
+    authUsername: byId('auth-username'),
+    authPassword: byId('auth-password'),
+    authMessage: byId('auth-message'),
+    welcome: byId('welcome-message'),
+    menuWelcome: byId('menu-welcome'),
+    accountMessage: byId('account-message'),
+    playerCountLabel: byId('player-count-label'),
+    onePlayerBtn: byId('one-player-button'),
+    twoPlayerBtn: byId('two-player-button'),
+    accountBtn: byId('account-button'),
+    loginBtn: byId('login-button'),
+    signupBtn: byId('signup-button'),
+    continueBtn: byId('continue-button'),
+    logoutBtn: byId('logout-button'),
+    pauseBtn: byId('pause-button'),
+    resumeBtn: byId('resume-button'),
+    restartBtn: byId('restart-button'),
+    pauseMenuBtn: byId('pause-menu-button'),
 
     canvas: byId('game-canvas') || byId('gameCanvas') || $('canvas'),
 
@@ -69,7 +89,9 @@
     hint: byId('game-hint'),
 
     overTitle: byId('gameover-title'),
-    overScore: byId('final-score')
+    overScore: byId('final-score'),
+    overSubtitle: byId('gameover-subtitle'),
+    endParticles: byId('end-particles')
   };
 
   if (!ui.canvas || typeof ui.canvas.getContext !== 'function') {
@@ -91,6 +113,8 @@
   const app = {
     user: null,
     nickname: 'Player',
+    currentAccount: null,
+    localPlayers: 1,
     room: null,
     roomChannel: null,
     isHost: false,
@@ -124,11 +148,14 @@
     'INVISIBLE WALL': 'An invisible wall segment blocks part of the center line.',
     'MULTI-BALL': 'Two balls are live. Lose both hearts to concede a point.',
     'DODGEBALL': 'Dodge the green balls. Two hits concede a point.',
-    GRAVITY: 'Gravity wells bend the ball toward their centers.'
   };
 
   function show(screen) {
-    [ui.home, ui.lobby, ui.style, ui.game, ui.over].forEach(s => {
+    if (screen !== ui.over) {
+      if (ui.endParticles) ui.endParticles.replaceChildren();
+      ui.over?.classList.remove('win', 'loss');
+    }
+    [ui.auth, ui.account, ui.home, ui.lobby, ui.style, ui.game, ui.over].forEach(s => {
       if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
@@ -455,10 +482,15 @@
         show(ui.over);
 
         setText(ui.overTitle, payload.title);
+        const isWin = payload.scoreL >= WIN;
+        setText(ui.overSubtitle, isWin
+          ? 'Dominant performance on the left side!'
+          : 'Clutch victory on the right side!');
         setText(
           ui.overScore,
           `Final Score: ${payload.scoreL} - ${payload.scoreR}`
         );
+        startEndParticles(isWin);
       }
     });
 
@@ -505,7 +537,6 @@
       }
     });
   }
-
   async function syncRoomStatus() {
     if (!app.room || app.isHost || !client) return;
 
@@ -693,16 +724,17 @@
   }
 
   function renderStyle() {
+    setText(ui.playerCountLabel, app.room ? '2 PLAYER ONLINE' : `${app.localPlayers} PLAYER${app.localPlayers === 1 ? '' : 'S'}`);
     show(ui.style);
   }
 
   function newGame(style) {
     app.gameMode = style;
-    app.playerCount = app.room ? 2 : 1;
+    app.playerCount = app.room ? 2 : (app.localPlayers || 1);
 
     app.game = {
       style,
-      mode: style === 'NORMAL' ? 'NORMAL' : choice(MODES),
+      mode: style === 'NORMAL' ? 'NORMAL' : 'SPEED BALL',
 
       scoreL: 0,
       scoreR: 0,
@@ -724,7 +756,6 @@
 
       balls: [],
       boosts: [],
-      wells: [],
 
       juiceY: H / 2,
       juiceV: choice([-2.8, 2.8]),
@@ -740,6 +771,7 @@
 
       dodgeCoolL: 0,
       dodgeCoolR: 0,
+      aiFlapCooldown: 0,
 
       wallY1: 0,
       wallY2: 0,
@@ -766,13 +798,12 @@
     g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
 
-    g.leftY = g.rightY = (H - g.paddleH) / 2;
+    g.leftY = g.rightY = g.mode === 'FLAPPY BIRD' ? H - g.paddleH : (H - g.paddleH) / 2;
     g.leftV = g.rightV = 0;
     g.leftFlap = g.rightFlap = false;
     g.leftWing = g.rightWing = 0;
 
     g.boosts = [];
-    g.wells = [];
     g.balls = [];
 
     if (g.mode === 'DONT HIT JUICE') {
@@ -797,9 +828,6 @@
     }
 
     if (g.mode === 'SPEED BALL') g.boosts = makeZones(2);
-    if (g.mode === 'GRAVITY') {
-      g.wells = makeZones(Math.random() < .5 ? 1 : 2);
-    }
 
     const count =
       g.mode === 'DODGEBALL' ? 4 :
@@ -873,7 +901,6 @@
 
     return zones;
   }
-
   function flap(side) {
     const g = app.game;
     if (!g || g.mode !== 'FLAPPY BIRD') return;
@@ -900,8 +927,16 @@
     const g = app.game;
 
     if (g.mode === 'FLAPPY BIRD') {
-      g.leftV = clamp(g.leftV + .44, -20, 9.5);
-      g.rightV = clamp(g.rightV + .44, -20, 9.5);
+      g.leftV = clamp(g.leftV + .48, -20, 9.5);
+      g.rightV = clamp(g.rightV + .48, -20, 9.5);
+      if (app.playerCount === 1) {
+        g.aiFlapCooldown = Math.max(0, g.aiFlapCooldown - 1);
+        const incoming = g.balls.find(b => b.vx > 0) || g.balls[0];
+        if (incoming && g.rightY + g.paddleH / 2 > incoming.y + g.ballSize / 2 + 15 && g.aiFlapCooldown === 0) {
+          g.rightV = -8.2;
+          g.aiFlapCooldown = 11;
+        }
+      }
 
       g.leftY = clamp(g.leftY + g.leftV, 0, H - g.paddleH);
       g.rightY = clamp(g.rightY + g.rightV, 0, H - g.paddleH);
@@ -923,6 +958,11 @@
       if (app.localInput.up) g.rightY -= PADDLE_SPEED;
       if (app.localInput.down) g.rightY += PADDLE_SPEED;
 
+    } else if (app.playerCount === 2) {
+      if (app.pressed.has('w')) g.leftY -= PADDLE_SPEED;
+      if (app.pressed.has('s')) g.leftY += PADDLE_SPEED;
+      if (app.pressed.has('arrowup')) g.rightY -= PADDLE_SPEED;
+      if (app.pressed.has('arrowdown')) g.rightY += PADDLE_SPEED;
     } else {
       if (app.mouseActive) {
         g.leftY = app.mouseY - g.paddleH / 2;
@@ -931,14 +971,26 @@
         if (app.localInput.down) g.leftY += PADDLE_SPEED;
       }
 
-      const target = g.balls.find(b => b.vx > 0) || g.balls[0];
-
-      if (target) {
-        if (g.rightY + g.paddleH / 2 < target.y + g.ballSize / 2 - 8) {
-          g.rightY += AI_SPEED;
-        } else if (g.rightY + g.paddleH / 2 > target.y + g.ballSize / 2 + 8) {
-          g.rightY -= AI_SPEED;
+      const incoming = g.balls.filter(b => b.vx > 0);
+      const target = incoming.length ? incoming.reduce((a, b) => a.x > b.x ? a : b) : g.balls[0];
+      if (g.mode === 'DODGEBALL') {
+        const threats = g.balls.filter(b => b.vx > 0).map(b => b.y + g.ballSize / 2);
+        if (threats.length) {
+          const candidates = new Set([0, H - g.paddleH]);
+          threats.forEach(y => {
+            candidates.add(clamp(y - g.paddleH - g.ballSize, 0, H - g.paddleH));
+            candidates.add(clamp(y + g.ballSize, 0, H - g.paddleH));
+          });
+          const safeY = [...candidates].reduce((best, candidate) => {
+            const clearance = Math.min(...threats.map(y => Math.abs(candidate + g.paddleH / 2 - y)));
+            return !best || clearance > best.clearance ? { y: candidate, clearance } : best;
+          }, null).y;
+          if (g.rightY < safeY) g.rightY = Math.min(safeY, g.rightY + AI_SPEED);
+          else if (g.rightY > safeY) g.rightY = Math.max(safeY, g.rightY - AI_SPEED);
         }
+      } else if (target) {
+        if (g.rightY + g.paddleH / 2 < target.y + g.ballSize / 2 - 8) g.rightY += AI_SPEED;
+        else if (g.rightY + g.paddleH / 2 > target.y + g.ballSize / 2 + 8) g.rightY -= AI_SPEED;
       }
     }
 
@@ -961,45 +1013,6 @@
     ball.vy = ball.speed * Math.sin(angle);
   }
 
-  function gravity(ball) {
-    const g = app.game;
-    const speed = Math.hypot(ball.vx, ball.vy);
-
-    let vx = ball.vx;
-    let vy = ball.vy;
-    let warped = false;
-
-    for (const z of g.wells) {
-      z.active = false;
-      z.pull = 0;
-
-      const dx = z.x - (ball.x + g.ballSize / 2);
-      const dy = z.y - (ball.y + g.ballSize / 2);
-      const dist = Math.hypot(dx, dy);
-      const touch = z.r + g.ballSize / 2;
-
-      if (dist <= touch && dist > 0) {
-        const p = clamp(1 - dist / touch, 0, 1);
-        const turn = .028 + Math.pow(p, 1.8) * .185;
-
-        vx += dx / dist * speed * turn;
-        vy += dy / dist * speed * turn;
-
-        z.active = true;
-        z.pull = p;
-        warped = true;
-      }
-    }
-
-    if (warped) {
-      const mag = Math.hypot(vx, vy);
-      if (mag > 0) {
-        ball.vx = vx / mag * speed;
-        ball.vy = vy / mag * speed;
-      }
-    }
-  }
-
   function respawn(ball, dir) {
     const g = app.game;
     const angle = rand(-.45, .45);
@@ -1012,6 +1025,26 @@
     ball.vy = BASE_SPEED * Math.sin(angle);
     ball.lastHitter = null;
     ball.boostInside = [];
+  }
+
+  function startEndParticles(isWin) {
+    if (!ui.endParticles) return;
+    ui.endParticles.replaceChildren();
+    ui.over?.classList.toggle('win', isWin);
+    ui.over?.classList.toggle('loss', !isWin);
+    const count = isWin ? 45 : 55;
+    for (let i = 0; i < count; i++) {
+      const particle = document.createElement('span');
+      particle.className = isWin ? 'confetti' : 'rain';
+      particle.style.left = `${Math.random() * 100}%`;
+      particle.style.top = `${Math.random() * 100 - 100}%`;
+      particle.style.width = `${isWin ? rand(6, 12) : 2}px`;
+      particle.style.height = `${isWin ? rand(4, 9) : rand(12, 22)}px`;
+      if (isWin) particle.style.background = rainbow(Math.random());
+      particle.style.animationDuration = `${isWin ? rand(3.5, 6) : rand(1.2, 2.2)}s`;
+      particle.style.animationDelay = `${rand(-6, 0)}s`;
+      ui.endParticles.appendChild(particle);
+    }
   }
 
   function point(direction) {
@@ -1027,12 +1060,18 @@
       stopLoop();
 
       const title = g.scoreL >= WIN
-        ? (app.room ? 'PLAYER 1 WINS!' : 'YOU WIN!')
-        : (app.room ? 'PLAYER 2 WINS!' : 'YOU LOSE...');
+        ? (app.playerCount === 2 ? 'PLAYER 1 WINS!' : 'YOU WIN!')
+        : (app.playerCount === 2 ? 'PLAYER 2 WINS!' : 'YOU LOSE...');
 
       show(ui.over);
       setText(ui.overTitle, title);
+      const isWin = g.scoreL >= WIN;
+      const subtitle = isWin
+        ? (app.playerCount === 2 ? 'Dominant performance on the left side!' : 'Victory is yours! You defeated the machine.')
+        : (app.playerCount === 2 ? 'Clutch victory on the right side!' : 'The computer won. Better luck next time.');
+      setText(ui.overSubtitle, subtitle);
       setText(ui.overScore, `Final Score: ${g.scoreL} - ${g.scoreR}`);
+      startEndParticles(isWin);
 
       if (app.isHost && app.room) {
         app.roomChannel?.send({
@@ -1071,7 +1110,6 @@
         b.vy = -Math.abs(b.vy);
       }
 
-      if (g.mode === 'GRAVITY') gravity(b);
 
       if (g.mode === 'INVISIBLE WALL') {
         const mid = W / 2;
@@ -1103,6 +1141,7 @@
           }
 
           b.boostInside[i] = inside;
+          z.inside = inside;
         });
       }
 
@@ -1266,7 +1305,6 @@
 
     draw();
   }
-
   function rainbow(offset) {
     return `hsl(${((app.hue * 360 + offset * 360) % 360 + 360) % 360} 100% 60%)`;
   }
@@ -1279,14 +1317,37 @@
     ctx.shadowBlur = 0;
   }
 
+  function drawHeart(cx, cy, active = true) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    ctx.moveTo(0, 8);
+    ctx.bezierCurveTo(-17, -2, -10, -13, -3, -8);
+    ctx.bezierCurveTo(0, -6, 0, -3, 0, -3);
+    ctx.bezierCurveTo(0, -3, 0, -6, 3, -8);
+    ctx.bezierCurveTo(10, -13, 17, -2, 0, 8);
+    ctx.closePath();
+    ctx.fillStyle = active ? '#ff1e38' : '#1d1418';
+    ctx.strokeStyle = active ? '#b81424' : '#4a232b';
+    ctx.lineWidth = 1.5;
+    if (active) { ctx.shadowBlur = 12; ctx.shadowColor = '#ff1e38'; }
+    ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawLifePair(centerX, y, lives) {
+    drawHeart(centerX - 17, y, lives >= 1);
+    drawHeart(centerX + 17, y, lives >= 2);
+  }
+
   function draw() {
     const g = app.game;
     if (!g) return;
 
-    ctx.fillStyle = '#09051b';
+    ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = '#29233e';
+    ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 3;
 
     for (let y = 10; y < H; y += 30) {
@@ -1306,78 +1367,53 @@
     ctx.fillText(`${g.scoreL}   :   ${g.scoreR}`, W / 2, 60);
 
     if (g.mode === 'SPEED BALL') {
+      const pulse = (Math.sin(app.hue * Math.PI * 16) + 1) / 2;
       g.boosts.forEach(z => {
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.fillStyle = '#351010';
-        ctx.fill();
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = '#ff3030';
+        ctx.save();
+        ctx.shadowBlur = z.inside ? 22 : 12;
+        ctx.shadowColor = '#ff3030';
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r + 4, 0, Math.PI * 2);
+        ctx.lineWidth = z.inside ? 7 : 5;
+        ctx.strokeStyle = z.inside ? '#ff4444' : `rgb(${100 + pulse * 100},0,0)`;
         ctx.stroke();
+        ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
+        ctx.fillStyle = z.inside ? '#381212' : '#1c0d0d'; ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = z.inside ? '#ffffff' : `rgb(255,${20 + pulse * 60},${20 + pulse * 60})`; ctx.stroke();
+        ctx.restore();
       });
-    }
-
-    if (g.mode === 'GRAVITY') {
-      g.wells.forEach(z => {
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, z.r, 0, Math.PI * 2);
-        ctx.fillStyle = '#22252c';
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = z.active ? 'white' : '#c8cdd6';
-        ctx.stroke();
-
-        ctx.beginPath();
-        ctx.arc(z.x, z.y, 3.5 + z.pull * 3.5, 0, Math.PI * 2);
-        ctx.fillStyle = 'white';
-        ctx.fill();
-      });
-    }
-
-    if (g.mode === 'INVISIBLE WALL') {
-      ctx.save();
-      ctx.setLineDash([3, 8]);
-      ctx.strokeStyle = '#554b6b';
-      ctx.globalAlpha = .28;
-      ctx.beginPath();
-      ctx.moveTo(W / 2, g.wallY1);
-      ctx.lineTo(W / 2, g.wallY2);
-      ctx.stroke();
-      ctx.restore();
     }
 
     if (g.mode === 'DONT HIT JUICE') {
-      ctx.fillStyle = '#ff2bd6';
-      ctx.fillRect(W / 2 - 16, g.juiceY - 30, 32, 60);
-
-      ctx.fillStyle = '#00eaff';
-      ctx.fillRect(W / 2 - 7, g.juiceY - 20, 14, 40);
-
-      ctx.font = 'bold 12px Arial';
-      ctx.fillStyle = 'white';
-      ctx.fillText('JUICE', W / 2, g.juiceY + 4);
-      ctx.fillText(
-        `P1 ♥ ${g.juiceLivesL}     P2 ♥ ${g.juiceLivesR}`,
-        W / 2,
-        85
-      );
+      const jx = W / 2, jy = g.juiceY;
+      ctx.save();
+      ctx.setLineDash([3, 2]); ctx.strokeStyle = '#00bfff'; ctx.lineWidth = 1;
+      ctx.strokeRect(jx - 19, jy - 31, 38, 62); ctx.setLineDash([]);
+      // Stylized, non-photorealistic character: colorful hair, face, shades, and outfit.
+      [-9,-6,-3,3,6,9].forEach((dx,i) => { ctx.strokeStyle = i % 2 ? '#00bfff' : '#ff4da6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(jx + dx * .55, jy - 23); ctx.lineTo(jx + dx, jy - 10); ctx.stroke(); });
+      ctx.fillStyle = '#ff4da6'; ctx.beginPath(); ctx.ellipse(jx, jy - 16, 6, 7, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#111'; ctx.fillRect(jx - 5, jy - 18, 4, 3); ctx.fillRect(jx + 1, jy - 18, 4, 3);
+      ctx.fillStyle = '#00bfff'; ctx.fillRect(jx - 8, jy - 8, 16, 20);
+      ctx.fillStyle = '#ff4da6'; ctx.font = 'bold 5px Arial'; ctx.fillText('999', jx, jy + 3);
+      ctx.strokeStyle = '#ff4da6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(jx - 8, jy - 5); ctx.lineTo(jx - 13, jy + 7); ctx.moveTo(jx + 8, jy - 5); ctx.lineTo(jx + 13, jy + 7); ctx.stroke();
+      ctx.strokeStyle = '#00bfff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(jx - 4, jy + 12); ctx.lineTo(jx - 5, jy + 27); ctx.moveTo(jx + 4, jy + 12); ctx.lineTo(jx + 5, jy + 27); ctx.stroke();
+      ctx.fillStyle = '#ff4da6'; ctx.font = 'bold 5px Arial'; ctx.fillText('JUICE', jx, jy + 27);
+      ctx.restore();
+      drawLifePair(W / 4, 88, g.juiceLivesL);
+      drawLifePair(W * 3 / 4, 88, g.juiceLivesR);
     }
 
     if (g.mode === 'MULTI-BALL') {
       ctx.font = 'bold 12px Arial';
       ctx.fillStyle = '#ff8caa';
-      ctx.fillText(
-        `P1 ♥ ${g.multiLivesL}     P2 ♥ ${g.multiLivesR}`,
-        W / 2,
-        85
-      );
+      drawLifePair(W / 4, 88, g.multiLivesL);
+      drawLifePair(W * 3 / 4, 88, g.multiLivesR);
     }
 
     if (g.mode === 'DODGEBALL') {
       ctx.font = 'bold 12px Arial';
       ctx.fillStyle = '#39ff14';
       ctx.fillText(
-        `P1 LIVES: ${g.dodgeLivesL}     P2 LIVES: ${g.dodgeLivesR}`,
+        `${app.playerCount === 1 ? 'YOU' : 'P1'} LIVES: ${g.dodgeLivesL}     ${app.playerCount === 1 ? 'CPU' : 'P2'} LIVES: ${g.dodgeLivesR}`,
         W / 2,
         85
       );
@@ -1466,7 +1502,6 @@
       wallY2: g.wallY2,
 
       boosts: g.boosts.map(z => ({ ...z })),
-      wells: g.wells.map(z => ({ ...z }))
     };
   }
 
@@ -1530,7 +1565,7 @@
     stopLoop();
 
     app.gameMode = style;
-    app.playerCount = app.room ? 2 : 1;
+    app.playerCount = app.room ? 2 : (app.localPlayers || 1);
     app.matchStarted = true;
 
     newGame(style);
@@ -1540,20 +1575,11 @@
       p => p.player_id !== app.user?.id
     );
 
-    setText(
-      ui.p1Name,
-      app.room
-        ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1')
-        : 'YOU'
-    );
+    setText(ui.p1Name, app.room ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1') : (app.playerCount === 2 ? 'P1' : 'YOU'));
 
-    setText(
-      ui.p2Name,
-      app.room
-        ? 'P2: ' + (app.isHost ? rightPlayer?.nickname || 'Player 2' : app.nickname)
-        : 'CPU'
-    );
+    setText(ui.p2Name, app.room ? 'P2: ' + (app.isHost ? rightPlayer?.nickname || 'Player 2' : app.nickname) : (app.playerCount === 2 ? 'P2' : 'CPU'));
 
+    if (ui.pauseBtn) ui.pauseBtn.disabled = !!(app.room && !app.isHost);
     startLoop();
   }
 
@@ -1583,6 +1609,7 @@
       // In multiplayer, only the host controls the shared pause state.
       if (!app.room || app.isHost) {
         app.game.paused = !app.game.paused;
+      ui.pausePanel?.classList.toggle('hidden', !app.game.paused);
       }
     }
 
@@ -1592,6 +1619,7 @@
       app.game?.mode === 'FLAPPY BIRD'
     ) {
       if (app.room && !app.isHost) flap('right');
+      else if (!app.room && app.playerCount === 2 && (k === 'arrowup' || k === 'arrowdown')) flap('right');
       else flap('left');
     }
 
@@ -1603,12 +1631,12 @@
       e.preventDefault();
     }
 
-    if (!app.pressed.has(e.key)) setKey(e.key, true);
-    app.pressed.add(e.key);
+    if (!app.pressed.has(e.key.toLowerCase())) setKey(e.key, true);
+    app.pressed.add(e.key.toLowerCase());
   });
 
   window.addEventListener('keyup', e => {
-    app.pressed.delete(e.key);
+    app.pressed.delete(e.key.toLowerCase());
     setKey(e.key, false);
   });
 
@@ -1682,10 +1710,14 @@
 
   function goToMainMenu() {
     stopLoop();
+    ui.pausePanel?.classList.add('hidden');
 
     if (app.room) {
       leaveParty().catch(sayError);
     } else {
+      app.game = null;
+      app.pressed.clear();
+      if (ui.pausePanel) ui.pausePanel.classList.add('hidden');
       show(ui.home);
     }
   }
@@ -1706,13 +1738,62 @@
     }
   });
 
+  // Local account flow mirrors the Tkinter source: usernames are unique on this
+  // browser and passwords are stored only as salted PBKDF2 hashes.
+  const ACCOUNT_KEY = 'rainbowPongAccountsV1';
+  const loadAccounts = () => {
+    try { const value = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || '{}'); return value && typeof value === 'object' ? value : {}; }
+    catch { return {}; }
+  };
+  const saveAccounts = value => localStorage.setItem(ACCOUNT_KEY, JSON.stringify(value));
+  async function passwordHash(password, saltHex) {
+    const salt = saltHex ? Uint8Array.from(saltHex.match(/.{2}/g).map(x => parseInt(x, 16))) : crypto.getRandomValues(new Uint8Array(16));
+    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 240000, hash: 'SHA-256' }, material, 256);
+    return { salt: Array.from(salt, b => b.toString(16).padStart(2, '0')).join(''), hash: Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('') };
+  }
+  function showAuth(message = '') {
+    setText(ui.authMessage, message); ui.authPassword.value = ''; show(ui.auth);
+  }
+  function enterAccount(name, message) {
+    app.currentAccount = name; app.nickname = name;
+    if (ui.nickname) ui.nickname.value = name;
+    setText(ui.welcome, `Welcome, ${name}!`); setText(ui.accountMessage, message);
+    show(ui.account);
+  }
+  ui.signupBtn?.addEventListener('click', async () => {
+    const name = (ui.authUsername.value || '').trim(); const password = ui.authPassword.value || '';
+    const key = name.toLocaleLowerCase();
+    if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) { setText(ui.authMessage, 'Username: 3-20 letters, numbers, or underscores.'); return; }
+    if (password.length < 8) { setText(ui.authMessage, 'Password must be at least 8 characters.'); return; }
+    const accounts = loadAccounts(); if (accounts[key]) { setText(ui.authMessage, 'That username already exists. Try logging in.'); return; }
+    try { const result = await passwordHash(password); accounts[key] = { username: name, salt: result.salt, password_hash: result.hash }; saveAccounts(accounts); enterAccount(name, 'Account created successfully.'); }
+    catch (e) { setText(ui.authMessage, 'Could not securely save this account in this browser.'); console.error(e); }
+  });
+  ui.loginBtn?.addEventListener('click', async () => {
+    const name = (ui.authUsername.value || '').trim(); const password = ui.authPassword.value || '';
+    const record = loadAccounts()[name.toLocaleLowerCase()];
+    if (!record) { setText(ui.authMessage, 'Incorrect username or password.'); return; }
+    try { const result = await passwordHash(password, record.salt); if (result.hash !== record.password_hash) { setText(ui.authMessage, 'Incorrect username or password.'); return; } enterAccount(record.username, 'You are now logged in.'); }
+    catch (e) { setText(ui.authMessage, 'Login could not be completed in this browser.'); console.error(e); }
+  });
+  ui.continueBtn?.addEventListener('click', () => { setText(ui.menuWelcome, `WELCOME ${app.currentAccount.toUpperCase()} • FIRST TO ${WIN}`); show(ui.home); });
+  ui.logoutBtn?.addEventListener('click', () => { app.currentAccount = null; app.nickname = 'Player'; showAuth('You have been logged out.'); });
+  ui.accountBtn?.addEventListener('click', () => enterAccount(app.currentAccount || app.nickname, ''));
+  ui.onePlayerBtn?.addEventListener('click', () => { app.localPlayers = 1; renderStyle(); });
+  ui.twoPlayerBtn?.addEventListener('click', () => { app.localPlayers = 2; renderStyle(); });
+  ui.pauseBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { app.game.paused = true; ui.pausePanel.classList.remove('hidden'); } });
+  ui.resumeBtn?.addEventListener('click', () => { if (app.game) app.game.paused = false; ui.pausePanel.classList.add('hidden'); });
+  ui.restartBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { startMatch(app.gameMode); ui.pausePanel.classList.add('hidden'); } });
+  ui.pauseMenuBtn?.addEventListener('click', () => { ui.pausePanel.classList.add('hidden'); goToMainMenu(); });
+
   if (client) {
     client.auth.onAuthStateChange((_event, session) => {
       if (session?.user) app.user = session.user;
     });
   }
 
-  show(ui.home);
+  showAuth();
 
   console.log('Rainbow Pong browser client loaded.');
 })();
