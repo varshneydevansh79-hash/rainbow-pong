@@ -171,13 +171,7 @@
     alert(msg);
   }
 
-  function username() {
-    return (
-      ui.nickname?.value ||
-      app.nickname ||
-      'Player'
-    ).trim().slice(0, 20) || 'Player';
-  }
+  function username(){return(app.currentAccount||app.nickname||'').trim().slice(0,20);}
 
   function setBusy(value) {
     app.pending = value;
@@ -187,61 +181,13 @@
     });
   }
 
-  async function ensureAuth() {
-    if (!client) {
-      throw new Error(
-        'Supabase did not load. Check that the Supabase JavaScript CDN script appears before game.js in index.html.'
-      );
-    }
-
-    const { data: sessionData, error: sessionError } =
-      await client.auth.getSession();
-
-    if (sessionError) throw sessionError;
-
-    if (sessionData.session?.user) {
-      app.user = sessionData.session.user;
-    } else {
-      const { data, error } = await client.auth.signInAnonymously();
-      if (error) throw error;
-      app.user = data.user;
-    }
-
-    if (!app.user) {
-      throw new Error('Could not create or retrieve your player account.');
-    }
-
-    let displayName = (app.nickname || username()).slice(0, 20);
-
-    let { error: profileError } = await client
-      .from('profiles')
-      .upsert(
-        { id: app.user.id, username: displayName },
-        { onConflict: 'id' }
-      );
-
-    if (profileError?.code === '23505') {
-      displayName =
-        `${displayName.slice(0, 15)}-${app.user.id.slice(0, 4)}`;
-
-      const retry = await client
-        .from('profiles')
-        .upsert(
-          { id: app.user.id, username: displayName },
-          { onConflict: 'id' }
-        );
-
-      profileError = retry.error;
-    }
-
-    if (profileError) {
-      throw new Error('Could not save your player name: ' + profileError.message);
-    }
-
-    app.nickname = displayName;
-    if (ui.nickname) ui.nickname.value = displayName;
-
-    return app.user;
+  async function ensureAuth(){
+    if(!client)throw new Error('Supabase did not load. Refresh and try again.');
+    const {data,error}=await client.auth.getSession();if(error)throw error;app.user=data.session?.user||null;
+    if(!app.user||app.user.is_anonymous)throw new Error('Please log in to your permanent Rainbow Pong account first.');
+    const {data:p,error:e}=await client.from('profiles').select('username').eq('id',app.user.id).single();
+    if(e||!p?.username)throw new Error('Could not load your player profile: '+(e?.message||'Profile missing.'));
+    app.currentAccount=p.username;app.nickname=p.username;if(ui.nickname){ui.nickname.value=p.username;ui.nickname.readOnly=true;}return app.user;
   }
 
   function makeRoomCode() {
@@ -481,6 +427,36 @@
         stopLoop();
         show(ui.over);
 
+        setText(ui.overTitle, payload.title);
+        const isWin = payload.scoreL >= WIN;
+        setText(ui.overSubtitle, isWin
+          ? 'Dominant performance on the left side!'
+          : 'Clutch victory on the right side!');
+        setText(
+          ui.overScore,
+          `Final Score: ${payload.scoreL} - ${payload.scoreR}`
+        );
+        startEndParticles(isWin);
+      }
+    });
+
+    channel.on(
+      'postgres_changes',
+      {
+        event: '*',
+        schema: 'public',
+        table: 'room_players',
+        filter: 'room_id=eq.' + app.room.id
+      },
+      () => {
+        refreshPlayers().catch(console.error);
+      }
+    );
+
+    channel.on(
+      'postgres_changes',
+      {
+        event
         setText(ui.overTitle, payload.title);
         const isWin = payload.scoreL >= WIN;
         setText(ui.overSubtitle, isWin
@@ -898,7 +874,6 @@
         inside: false
       });
     }
-
     return zones;
   }
   function flap(side) {
@@ -914,6 +889,14 @@
       return;
     }
 
+    if (side === 'left') {
+      g.leftV = -8.2;
+      g.leftFlap = true;
+    } else {
+      g.rightV = -7.9;
+      g.rightFlap = true;
+    }
+  }
     if (side === 'left') {
       g.leftV = -8.2;
       g.leftFlap = true;
@@ -1738,48 +1721,18 @@
     }
   });
 
-  // Local account flow mirrors the Tkinter source: usernames are unique on this
-  // browser and passwords are stored only as salted PBKDF2 hashes.
-  const ACCOUNT_KEY = 'rainbowPongAccountsV1';
-  const loadAccounts = () => {
-    try { const value = JSON.parse(localStorage.getItem(ACCOUNT_KEY) || '{}'); return value && typeof value === 'object' ? value : {}; }
-    catch { return {}; }
-  };
-  const saveAccounts = value => localStorage.setItem(ACCOUNT_KEY, JSON.stringify(value));
-  async function passwordHash(password, saltHex) {
-    const salt = saltHex ? Uint8Array.from(saltHex.match(/.{2}/g).map(x => parseInt(x, 16))) : crypto.getRandomValues(new Uint8Array(16));
-    const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 240000, hash: 'SHA-256' }, material, 256);
-    return { salt: Array.from(salt, b => b.toString(16).padStart(2, '0')).join(''), hash: Array.from(new Uint8Array(bits), b => b.toString(16).padStart(2, '0')).join('') };
-  }
-  function showAuth(message = '') {
-    setText(ui.authMessage, message); ui.authPassword.value = ''; show(ui.auth);
-  }
-  function enterAccount(name, message) {
-    app.currentAccount = name; app.nickname = name;
-    if (ui.nickname) ui.nickname.value = name;
-    setText(ui.welcome, `Welcome, ${name}!`); setText(ui.accountMessage, message);
-    show(ui.account);
-  }
-  ui.signupBtn?.addEventListener('click', async () => {
-    const name = (ui.authUsername.value || '').trim(); const password = ui.authPassword.value || '';
-    const key = name.toLocaleLowerCase();
-    if (!/^[A-Za-z0-9_]{3,20}$/.test(name)) { setText(ui.authMessage, 'Username: 3-20 letters, numbers, or underscores.'); return; }
-    if (password.length < 8) { setText(ui.authMessage, 'Password must be at least 8 characters.'); return; }
-    const accounts = loadAccounts(); if (accounts[key]) { setText(ui.authMessage, 'That username already exists. Try logging in.'); return; }
-    try { const result = await passwordHash(password); accounts[key] = { username: name, salt: result.salt, password_hash: result.hash }; saveAccounts(accounts); enterAccount(name, 'Account created successfully.'); }
-    catch (e) { setText(ui.authMessage, 'Could not securely save this account in this browser.'); console.error(e); }
-  });
-  ui.loginBtn?.addEventListener('click', async () => {
-    const name = (ui.authUsername.value || '').trim(); const password = ui.authPassword.value || '';
-    const record = loadAccounts()[name.toLocaleLowerCase()];
-    if (!record) { setText(ui.authMessage, 'Incorrect username or password.'); return; }
-    try { const result = await passwordHash(password, record.salt); if (result.hash !== record.password_hash) { setText(ui.authMessage, 'Incorrect username or password.'); return; } enterAccount(record.username, 'You are now logged in.'); }
-    catch (e) { setText(ui.authMessage, 'Login could not be completed in this browser.'); console.error(e); }
-  });
-  ui.continueBtn?.addEventListener('click', () => { setText(ui.menuWelcome, `WELCOME ${app.currentAccount.toUpperCase()} • FIRST TO ${WIN}`); show(ui.home); });
-  ui.logoutBtn?.addEventListener('click', () => { app.currentAccount = null; app.nickname = 'Player'; showAuth('You have been logged out.'); });
-  ui.accountBtn?.addEventListener('click', () => enterAccount(app.currentAccount || app.nickname, ''));
+  const ACCOUNT_EMAIL_DOMAIN='@accounts.rainbowpong.invalid';
+  const accountEmail=name=>name.trim().toLowerCase()+ACCOUNT_EMAIL_DOMAIN;
+  const validUsername=name=>/^[A-Za-z0-9_]{3,20}$/.test(name);
+  function showAuth(message=''){setText(ui.authMessage,message);if(ui.authPassword)ui.authPassword.value='';show(ui.auth);}
+  function enterAccount(name,message=''){app.currentAccount=name;app.nickname=name;if(ui.nickname){ui.nickname.value=name;ui.nickname.readOnly=true;}setText(ui.welcome,`Welcome, ${name}!`);setText(ui.accountMessage,message);setText(ui.menuWelcome,`WELCOME ${name.toUpperCase()} • FIRST TO ${WIN}`);show(ui.account);}
+  async function loadSignedInAccount(){if(!client){showAuth('Could not connect to the account service. Refresh and try again.');return;}try{const {data,error}=await client.auth.getSession();if(error)throw error;const user=data.session?.user;if(!user||user.is_anonymous){if(user?.is_anonymous)await client.auth.signOut();app.user=null;app.currentAccount=null;showAuth();return;}app.user=user;const {data:p,error:e}=await client.from('profiles').select('username').eq('id',user.id).single();if(e||!p?.username)throw new Error('Your account profile could not be loaded. Please log in again.');enterAccount(p.username,'You are already logged in.');}catch(e){console.error('Session restore failed:',e);showAuth(e?.message||'Could not restore your account. Please log in again.');}}
+  ui.signupBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Username must be 3–20 letters, numbers, or underscores.');return;}if(password.length<8){setText(ui.authMessage,'Password must be at least 8 characters.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Creating your account...');try{const {data,error}=await client.auth.signUp({email:accountEmail(name),password,options:{data:{username:name}}});if(error)throw error;if(!data.session||!data.user||data.user.is_anonymous){setText(ui.authMessage,'Account created, but no session started. Confirm that Email confirmation is OFF, then log in.');return;}app.user=data.user;const {data:p,error:e}=await client.from('profiles').select('username').eq('id',data.user.id).single();if(e||!p?.username)throw new Error('The account was created, but its player profile was not found. Check the profile-creation trigger.');enterAccount(p.username,'Account created successfully. Your username cannot be changed.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Sign-up failed:',e);const m=e?.message||'Could not create your account.';setText(ui.authMessage,/already registered|already exists|user already/i.test(m)||e?.code==='23505'?'That username is already taken. Choose another or log in.':m);}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
+  ui.loginBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Enter a valid username (3–20 letters, numbers, or underscores).');return;}if(!password){setText(ui.authMessage,'Enter your password.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Logging in...');try{const {data,error}=await client.auth.signInWithPassword({email:accountEmail(name),password});if(error)throw error;if(!data.user||data.user.is_anonymous)throw new Error('No permanent account was returned.');app.user=data.user;const {data:p,error:e}=await client.from('profiles').select('username').eq('id',data.user.id).single();if(e||!p?.username)throw new Error('Your account profile could not be loaded.');enterAccount(p.username,'You are now logged in.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Login failed:',e);setText(ui.authMessage,'Incorrect username or password, or the account could not be reached.');}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
+  ui.continueBtn?.addEventListener('click',()=>{if(!app.currentAccount||!app.user||app.user.is_anonymous){showAuth('Please log in to continue.');return;}setText(ui.menuWelcome,`WELCOME ${app.currentAccount.toUpperCase()} • FIRST TO ${WIN}`);show(ui.home);});
+  ui.logoutBtn?.addEventListener('click',async()=>{if(app.room)await leaveParty();try{if(client){const {error}=await client.auth.signOut();if(error)throw error;}app.user=null;app.currentAccount=null;app.nickname='Player';if(ui.nickname){ui.nickname.value='';ui.nickname.readOnly=true;}showAuth('You have been logged out.');}catch(e){console.error('Logout failed:',e);setText(ui.accountMessage,'Logout failed. Please try again.');}});
+  ui.accountBtn?.addEventListener('click',()=>{if(app.currentAccount)enterAccount(app.currentAccount,'Your account is active.');else showAuth();});
+
   ui.onePlayerBtn?.addEventListener('click', () => { app.localPlayers = 1; renderStyle(); });
   ui.twoPlayerBtn?.addEventListener('click', () => { app.localPlayers = 2; renderStyle(); });
   ui.pauseBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { app.game.paused = true; ui.pausePanel.classList.remove('hidden'); } });
@@ -1787,12 +1740,8 @@
   ui.restartBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { startMatch(app.gameMode); ui.pausePanel.classList.add('hidden'); } });
   ui.pauseMenuBtn?.addEventListener('click', () => { ui.pausePanel.classList.add('hidden'); goToMainMenu(); });
 
-  if (client) {
-    client.auth.onAuthStateChange((_event, session) => {
-      if (session?.user) app.user = session.user;
-    });
-  }
-
+  if(client){client.auth.onAuthStateChange((_event,session)=>{app.user=session?.user||null;if(!session?.user)app.currentAccount=null;});}
+  loadSignedInAccount();
   showAuth();
 
   console.log('Rainbow Pong browser client loaded.');
