@@ -16,7 +16,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE'
   ];
 
   const $ = s => document.querySelector(s);
@@ -156,6 +156,7 @@
     'INVISIBLE WALL': 'An invisible wall segment blocks part of the center line.',
     'MULTI-BALL': 'Two balls are live. Lose both hearts to concede a point.',
     'DODGEBALL': 'Dodge the green balls. Two hits concede a point.',
+    'THE REVERSE': 'Controls are reversed: Up/W moves your paddle down, and Down/S moves it up.',
   };
 
   function show(screen) {
@@ -1065,28 +1066,30 @@
       return;
     }
 
-    if (app.isHost && app.room) {
-      if (app.localInput.up) g.leftY -= PADDLE_SPEED;
-      if (app.localInput.down) g.leftY += PADDLE_SPEED;
+    const direction = g.mode === 'THE REVERSE' ? 1 : -1;
 
-      if (app.remoteInput.up) g.rightY -= PADDLE_SPEED;
-      if (app.remoteInput.down) g.rightY += PADDLE_SPEED;
+    if (app.isHost && app.room) {
+      if (app.localInput.up) g.leftY += direction * PADDLE_SPEED;
+      if (app.localInput.down) g.leftY -= direction * PADDLE_SPEED;
+
+      if (app.remoteInput.up) g.rightY += direction * PADDLE_SPEED;
+      if (app.remoteInput.down) g.rightY -= direction * PADDLE_SPEED;
 
     } else if (app.room && !app.isHost) {
-      if (app.localInput.up) g.rightY -= PADDLE_SPEED;
-      if (app.localInput.down) g.rightY += PADDLE_SPEED;
+      if (app.localInput.up) g.rightY += direction * PADDLE_SPEED;
+      if (app.localInput.down) g.rightY -= direction * PADDLE_SPEED;
 
     } else if (app.playerCount === 2) {
-      if (app.pressed.has('w')) g.leftY -= PADDLE_SPEED;
-      if (app.pressed.has('s')) g.leftY += PADDLE_SPEED;
-      if (app.pressed.has('arrowup')) g.rightY -= PADDLE_SPEED;
-      if (app.pressed.has('arrowdown')) g.rightY += PADDLE_SPEED;
+      if (app.pressed.has('w')) g.leftY += direction * PADDLE_SPEED;
+      if (app.pressed.has('s')) g.leftY -= direction * PADDLE_SPEED;
+      if (app.pressed.has('arrowup')) g.rightY += direction * PADDLE_SPEED;
+      if (app.pressed.has('arrowdown')) g.rightY -= direction * PADDLE_SPEED;
     } else {
       if (app.mouseActive) {
         g.leftY = app.mouseY - g.paddleH / 2;
       } else {
-        if (app.localInput.up) g.leftY -= PADDLE_SPEED;
-        if (app.localInput.down) g.leftY += PADDLE_SPEED;
+        if (app.localInput.up) g.leftY += direction * PADDLE_SPEED;
+        if (app.localInput.down) g.leftY -= direction * PADDLE_SPEED;
       }
 
       const incoming = g.balls.filter(b => b.vx > 0);
@@ -1229,6 +1232,7 @@
 
     for (const b of [...g.balls]) {
       const oldX = b.x;
+      const oldY = b.y;
 
       b.x += b.vx;
       b.y += b.vy;
@@ -1324,17 +1328,26 @@
         if (g.dodgeCoolL > 0) g.dodgeCoolL--;
         if (g.dodgeCoolR > 0) g.dodgeCoolR--;
 
+        const leftPlane = 39;
+        const rightPlane = W - 39 - g.ballSize;
+        const crossedLeft = b.vx < 0 && oldX >= leftPlane && b.x <= leftPlane;
+        const crossedRight = b.vx > 0 && oldX <= rightPlane && b.x >= rightPlane;
+        const leftT = crossedLeft ? (oldX - leftPlane) / (oldX - b.x) : 0;
+        const rightT = crossedRight ? (rightPlane - oldX) / (b.x - oldX) : 0;
+        const leftImpactY = oldY + (b.y - oldY) * leftT;
+        const rightImpactY = oldY + (b.y - oldY) * rightT;
+
         if (
+          crossedLeft &&
           g.dodgeCoolL === 0 &&
-          b.x <= 39 &&
-          b.x + g.ballSize >= 25 &&
-          b.y + g.ballSize >= g.leftY &&
-          b.y <= g.leftY + g.paddleH
+          leftImpactY + g.ballSize >= g.leftY &&
+          leftImpactY <= g.leftY + g.paddleH
         ) {
           g.dodgeLivesL--;
           loseLife('LEFT', g.dodgeLivesL);
           g.dodgeCoolL = 18;
-          b.x = 41;
+          b.y = leftImpactY;
+          b.x = leftPlane + 2;
           b.vx = Math.abs(b.vx);
 
           if (g.dodgeLivesL <= 0) {
@@ -1343,16 +1356,16 @@
           }
 
         } else if (
+          crossedRight &&
           g.dodgeCoolR === 0 &&
-          b.x + g.ballSize >= W - 39 &&
-          b.x <= W - 25 &&
-          b.y + g.ballSize >= g.rightY &&
-          b.y <= g.rightY + g.paddleH
+          rightImpactY + g.ballSize >= g.rightY &&
+          rightImpactY <= g.rightY + g.paddleH
         ) {
           g.dodgeLivesR--;
           loseLife('RIGHT', g.dodgeLivesR);
           g.dodgeCoolR = 18;
-          b.x = W - 41 - g.ballSize;
+          b.y = rightImpactY;
+          b.x = rightPlane - 2;
           b.vx = -Math.abs(b.vx);
 
           if (g.dodgeLivesR <= 0) {
@@ -1364,28 +1377,33 @@
         continue;
       }
 
-      if (
-        b.vx < 0 &&
-        b.x <= 39 &&
-        b.x + g.ballSize >= 25 &&
-        b.y + g.ballSize >= g.leftY &&
-        b.y <= g.leftY + g.paddleH
-      ) {
-        bounce(b, g.leftY, 1);
-        b.x = 39;
-        b.lastHitter = 'LEFT';
+      // Swept paddle collision: test the ball's path across the paddle face,
+      // not just its final position. This prevents fast balls tunnelling through.
+      const leftPlane = 39;
+      const rightPlane = W - 39 - g.ballSize;
+      const crossedLeft = b.vx < 0 && oldX >= leftPlane && b.x <= leftPlane;
+      const crossedRight = b.vx > 0 && oldX <= rightPlane && b.x >= rightPlane;
+
+      if (crossedLeft) {
+        const t = (oldX - leftPlane) / (oldX - b.x);
+        const impactY = oldY + (b.y - oldY) * t;
+        if (impactY + g.ballSize >= g.leftY && impactY <= g.leftY + g.paddleH) {
+          b.y = impactY;
+          bounce(b, g.leftY, 1);
+          b.x = leftPlane + 1;
+          b.lastHitter = 'LEFT';
+        }
       }
 
-      if (
-        b.vx > 0 &&
-        b.x + g.ballSize >= W - 39 &&
-        b.x <= W - 25 &&
-        b.y + g.ballSize >= g.rightY &&
-        b.y <= g.rightY + g.paddleH
-      ) {
-        bounce(b, g.rightY, -1);
-        b.x = W - 39 - g.ballSize;
-        b.lastHitter = 'RIGHT';
+      if (crossedRight) {
+        const t = (rightPlane - oldX) / (b.x - oldX);
+        const impactY = oldY + (b.y - oldY) * t;
+        if (impactY + g.ballSize >= g.rightY && impactY <= g.rightY + g.paddleH) {
+          b.y = impactY;
+          bounce(b, g.rightY, -1);
+          b.x = rightPlane - 1;
+          b.lastHitter = 'RIGHT';
+        }
       }
 
       if (b.x + g.ballSize < 0) {
