@@ -70,6 +70,12 @@
 
     roomCode: byId('room-code'),
     playerList: byId('player-list'),
+    readyBtn: byId('ready-button'),
+    lobbyMessage: byId('lobby-message'),
+    homeMessage: byId('home-message'),
+    helpBtn: byId('help-button'),
+    helpPanel: byId('help-panel'),
+    helpCloseBtn: byId('help-close-button'),
 
     hostBtn: byId('host-button'),
     joinBtn: byId('join-button'),
@@ -136,7 +142,9 @@
 
     lastSync: 0,
     pending: false,
-    matchStarted: false
+    matchStarted: false,
+    readyByPlayer: {},
+    rosterIds: []
   };
 
   const hints = {
@@ -176,7 +184,7 @@
   function setBusy(value) {
     app.pending = value;
 
-    [ui.hostBtn, ui.joinBtn, ui.startBtn, ui.leaveBtn].forEach(b => {
+    [ui.hostBtn, ui.joinBtn, ui.leaveBtn].forEach(b => {
       if (b) b.disabled = value;
     });
   }
@@ -387,6 +395,41 @@
 
     app.roomChannel = channel;
 
+    channel.on('broadcast', { event: 'ready-state' }, ({ payload }) => {
+      if (!payload?.playerId || !app.roomPlayers.some(p => p.player_id === payload.playerId)) return;
+      app.readyByPlayer[payload.playerId] = !!payload.ready;
+      if (!app.matchStarted && !app.game) renderLobby();
+    });
+
+    channel.on('broadcast', { event: 'ready-reset' }, ({ payload }) => {
+      app.readyByPlayer = {};
+      (payload?.playerIds || app.roomPlayers.map(p => p.player_id)).forEach(id => {
+        app.readyByPlayer[id] = false;
+      });
+      if (!app.matchStarted && (!app.game || app.game.over)) renderLobby();
+    });
+
+    channel.on('broadcast', { event: 'player-left' }, ({ payload }) => {
+      if (!payload?.playerId || payload.playerId === app.user?.id) return;
+      if (payload.isHost && !app.isHost) {
+        clearRoomLocally('The host left the party.');
+      } else if (app.isHost && !payload.isHost) {
+        handleGuestLeft();
+      }
+    });
+
+    channel.on('broadcast', { event: 'replay-lobby' }, ({ payload }) => {
+      if (!app.isHost && payload?.hostId) {
+        stopLoop();
+        app.game = null;
+        app.matchStarted = false;
+        app.readyByPlayer = {};
+        app.localInput = { up: false, down: false };
+        app.remoteInput = { up: false, down: false };
+        renderLobby();
+      }
+    });
+
     channel.on('broadcast', { event: 'flap' }, ({ payload }) => {
       if (
         app.isHost &&
@@ -423,6 +466,7 @@
         app.game.scoreL = payload.scoreL;
         app.game.scoreR = payload.scoreR;
         app.game.over = true;
+        app.matchStarted = false;
 
         stopLoop();
         show(ui.over);
@@ -471,10 +515,20 @@
     channel.subscribe(status => {
       console.log('Room Realtime status:', status);
 
-      if (status === 'SUBSCRIBED' && !app.isHost) {
-        // Catch a game-start update that happened before this guest
-        // finished connecting to Realtime.
-        syncRoomStatus().catch(console.error);
+      if (status === 'SUBSCRIBED') {
+        const playerId = app.user?.id;
+        if (playerId) {
+          channel.send({
+            type: 'broadcast',
+            event: 'ready-state',
+            payload: { playerId, ready: !!app.readyByPlayer[playerId] }
+          });
+        }
+        if (!app.isHost) {
+          // Catch a game-start update that happened before this guest
+          // finished connecting to Realtime.
+          syncRoomStatus().catch(console.error);
+        }
       }
 
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
@@ -529,6 +583,29 @@
     }
 
     const ids = (data || []).map(p => p.player_id);
+    const sortedIds = [...ids].sort();
+    const oldIds = [...app.rosterIds].sort();
+    const rosterChanged = oldIds.length > 0 &&
+      (oldIds.length !== sortedIds.length || oldIds.some((id, i) => id !== sortedIds[i]));
+    app.rosterIds = [...ids];
+
+    if (rosterChanged) {
+      app.readyByPlayer = {};
+      ids.forEach(id => { app.readyByPlayer[id] = false; });
+      app.roomChannel?.send({
+        type: 'broadcast',
+        event: 'ready-reset',
+        payload: { playerIds: ids }
+      });
+    } else {
+      ids.forEach(id => {
+        if (typeof app.readyByPlayer[id] !== 'boolean') app.readyByPlayer[id] = false;
+      });
+      Object.keys(app.readyByPlayer).forEach(id => {
+        if (!ids.includes(id)) delete app.readyByPlayer[id];
+      });
+    }
+
     let profiles = [];
 
     if (ids.length) {
@@ -555,28 +632,30 @@
             )
     }));
 
-    renderLobby();
+    if (!app.matchStarted && (!app.game || app.game.over)) renderLobby();
   }
 
   function renderLobby() {
+    if (app.matchStarted && app.game && !app.game.over) return;
     show(ui.lobby);
     setText(ui.roomCode, app.room?.room_code || '-----');
 
+    const players = app.roomPlayers.length ? app.roomPlayers : [{
+      player_id: app.user?.id,
+      nickname: app.nickname
+    }];
+
     if (ui.playerList) {
       ui.playerList.innerHTML = '';
-
-      const players = app.roomPlayers.length
-        ? app.roomPlayers
-        : [{ nickname: app.nickname }];
-
       players.forEach((p, i) => {
+        const ready = !!app.readyByPlayer[p.player_id];
         const li = document.createElement('li');
         li.textContent =
           (p.nickname || `Player ${i + 1}`) +
-          (p.player_id === app.user?.id ? ' (You)' : '');
+          (p.player_id === app.user?.id ? ' (You)' : '') +
+          (app.roomPlayers.length === 2 ? (ready ? ' — READY' : ' — NOT READY') : '');
         ui.playerList.appendChild(li);
       });
-
       if (players.length < 2) {
         const li = document.createElement('li');
         li.textContent = 'Waiting for another player…';
@@ -584,9 +663,90 @@
       }
     }
 
+    const fullParty = app.roomPlayers.length === 2;
+    const everyoneReady = fullParty &&
+      app.roomPlayers.every(p => app.readyByPlayer[p.player_id] === true);
+    const myReady = !!app.readyByPlayer[app.user?.id];
+
+    if (ui.readyBtn) {
+      ui.readyBtn.disabled = !fullParty || app.pending;
+      ui.readyBtn.textContent = myReady ? 'CANCEL READY' : 'READY UP';
+    }
     if (ui.startBtn) {
       ui.startBtn.classList.toggle('hidden', !app.isHost);
+      ui.startBtn.disabled = !everyoneReady || app.pending;
+      ui.startBtn.textContent = everyoneReady ? 'CHOOSE GAME MODE' : 'WAITING FOR BOTH PLAYERS';
     }
+    setText(ui.lobbyMessage, !fullParty
+      ? 'Waiting for another player to join.'
+      : everyoneReady
+        ? 'Both players are ready. The host can choose the game mode.'
+        : 'Both players must press READY UP before the host can start.');
+  }
+
+  function clearRoomLocally(message) {
+    stopLoop();
+    const channel = app.roomChannel;
+    app.roomChannel = null;
+    if (channel && client) client.removeChannel(channel).catch(console.warn);
+    app.room = null;
+    app.isHost = false;
+    app.roomPlayers = [];
+    app.rosterIds = [];
+    app.readyByPlayer = {};
+    app.matchStarted = false;
+    app.game = null;
+    app.localInput = { up: false, down: false };
+    app.remoteInput = { up: false, down: false };
+    setText(ui.homeMessage, message || '');
+    show(ui.home);
+  }
+
+  async function handleGuestLeft() {
+    if (!app.room || !app.isHost) return;
+    stopLoop();
+    app.game = null;
+    app.matchStarted = false;
+    app.localInput = { up: false, down: false };
+    app.remoteInput = { up: false, down: false };
+    app.readyByPlayer = {};
+    app.roomPlayers.forEach(p => { app.readyByPlayer[p.player_id] = false; });
+    const { error } = await client.from('rooms')
+      .update({ status: 'waiting' })
+      .eq('id', app.room.id)
+      .eq('host_id', app.user.id);
+    if (error) console.warn('Could not reset room after guest left:', error);
+    await new Promise(resolve => setTimeout(resolve, 180));
+    await refreshPlayers();
+    renderLobby();
+  }
+
+  async function resetRoomToLobby() {
+    if (!app.room || !app.isHost) return;
+    stopLoop();
+    app.game = null;
+    app.matchStarted = false;
+    app.localInput = { up: false, down: false };
+    app.remoteInput = { up: false, down: false };
+    app.readyByPlayer = {};
+    app.roomPlayers.forEach(p => { app.readyByPlayer[p.player_id] = false; });
+    const { error } = await client.from('rooms')
+      .update({ status: 'waiting' })
+      .eq('id', app.room.id)
+      .eq('host_id', app.user.id);
+    if (error) throw error;
+    await app.roomChannel?.send({
+      type: 'broadcast',
+      event: 'ready-reset',
+      payload: { playerIds: app.roomPlayers.map(p => p.player_id) }
+    });
+    await app.roomChannel?.send({
+      type: 'broadcast',
+      event: 'replay-lobby',
+      payload: { hostId: app.user.id }
+    });
+    await refreshPlayers();
+    renderLobby();
   }
 
   async function leaveParty() {
@@ -596,6 +756,13 @@
     const wasHost = app.isHost;
 
     try {
+      if (oldRoom && app.roomChannel && app.user) {
+        await app.roomChannel.send({
+          type: 'broadcast',
+          event: 'player-left',
+          payload: { playerId: app.user.id, isHost: wasHost }
+        });
+      }
       if (oldRoom && app.user && client) {
         const { error } = await client
           .from('room_players')
@@ -623,6 +790,8 @@
       app.room = null;
       app.isHost = false;
       app.roomPlayers = [];
+      app.rosterIds = [];
+      app.readyByPlayer = {};
       app.matchStarted = false;
       app.game = null;
       app.localInput = { up: false, down: false };
@@ -643,6 +812,9 @@
         throw new Error(
           'You need exactly two players in the lobby before starting. Share the room code and wait for your friend to join.'
         );
+      }
+      if (!app.roomPlayers.every(p => app.readyByPlayer[p.player_id] === true)) {
+        throw new Error('Both players must press READY UP before the host can start.');
       }
 
       const mode = app.gameMode.toLowerCase();
@@ -1002,6 +1174,7 @@
 
     if (g.scoreL >= WIN || g.scoreR >= WIN) {
       g.over = true;
+      app.matchStarted = false;
       stopLoop();
 
       const title = g.scoreL >= WIN
@@ -1302,15 +1475,6 @@
       ctx.stroke();
     }
 
-    ctx.font = 'bold 13px Arial';
-    ctx.textAlign = 'center';
-    ctx.fillStyle = '#f1c40f';
-    ctx.fillText('MODE: ' + g.mode, W / 2, 22);
-
-    ctx.font = 'bold 30px Arial';
-    ctx.fillStyle = 'white';
-    ctx.fillText(`${g.scoreL}   :   ${g.scoreR}`, W / 2, 60);
-
     if (g.mode === 'SPEED BALL') {
       const pulse = (Math.sin(app.hue * Math.PI * 16) + 1) / 2;
       g.boosts.forEach(z => {
@@ -1454,6 +1618,9 @@
     if (!app.game || !s) return;
 
     Object.assign(app.game, s);
+    setText(ui.modeLabel, 'MODE: ' + app.game.mode);
+    setText(ui.hint, hints[app.game.mode] || '');
+    setText(ui.score, `${app.game.scoreL} : ${app.game.scoreR}`);
     draw();
   }
 
@@ -1627,7 +1794,35 @@
     leaveParty().catch(sayError);
   });
 
-  ui.startBtn?.addEventListener('click', renderStyle);
+  ui.readyBtn?.addEventListener('click', async () => {
+    if (!app.room || app.roomPlayers.length !== 2 || !app.user) return;
+    const nextReady = !app.readyByPlayer[app.user.id];
+    app.readyByPlayer[app.user.id] = nextReady;
+    renderLobby();
+    try {
+      await app.roomChannel?.send({
+        type: 'broadcast',
+        event: 'ready-state',
+        payload: { playerId: app.user.id, ready: nextReady }
+      });
+    } catch (error) {
+      app.readyByPlayer[app.user.id] = false;
+      renderLobby();
+      sayError(error);
+    }
+  });
+
+  ui.startBtn?.addEventListener('click', () => {
+    if (!app.isHost || !app.roomPlayers.length ||
+        !app.roomPlayers.every(p => app.readyByPlayer[p.player_id] === true)) return;
+    renderStyle();
+  });
+
+  ui.helpBtn?.addEventListener('click', () => ui.helpPanel?.classList.remove('hidden'));
+  ui.helpCloseBtn?.addEventListener('click', () => ui.helpPanel?.classList.add('hidden'));
+  ui.helpPanel?.addEventListener('click', event => {
+    if (event.target === ui.helpPanel) ui.helpPanel.classList.add('hidden');
+  });
 
   ui.normalBtn?.addEventListener('click', () => {
     app.gameMode = 'NORMAL';
@@ -1673,8 +1868,7 @@
   ui.playAgainBtn?.addEventListener('click', () => {
     if (app.room) {
       if (app.isHost) {
-        // A finished room must return to waiting before another match.
-        startHostedGame();
+        resetRoomToLobby().catch(sayError);
       } else {
         alert('Wait for the host to start the next game.');
       }
