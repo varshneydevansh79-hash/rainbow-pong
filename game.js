@@ -426,37 +426,6 @@
 
         stopLoop();
         show(ui.over);
-
-        setText(ui.overTitle, payload.title);
-        const isWin = payload.scoreL >= WIN;
-        setText(ui.overSubtitle, isWin
-          ? 'Dominant performance on the left side!'
-          : 'Clutch victory on the right side!');
-        setText(
-          ui.overScore,
-          `Final Score: ${payload.scoreL} - ${payload.scoreR}`
-        );
-        startEndParticles(isWin);
-      }
-    });
-
-    channel.on(
-      'postgres_changes',
-      {
-        event: '*',
-        schema: 'public',
-        table: 'room_players',
-        filter: 'room_id=eq.' + app.room.id
-      },
-      () => {
-        refreshPlayers().catch(console.error);
-      }
-    );
-
-    channel.on(
-      'postgres_changes',
-      {
-        event
         setText(ui.overTitle, payload.title);
         const isWin = payload.scoreL >= WIN;
         setText(ui.overSubtitle, isWin
@@ -884,19 +853,12 @@
       app.roomChannel?.send({
         type: 'broadcast',
         event: 'flap',
+
         payload: { playerId: app.user?.id }
       });
       return;
     }
 
-    if (side === 'left') {
-      g.leftV = -8.2;
-      g.leftFlap = true;
-    } else {
-      g.rightV = -7.9;
-      g.rightFlap = true;
-    }
-  }
     if (side === 'left') {
       g.leftV = -8.2;
       g.leftFlap = true;
@@ -1742,7 +1704,6 @@
 
   if(client){client.auth.onAuthStateChange((_event,session)=>{app.user=session?.user||null;if(!session?.user)app.currentAccount=null;});}
   loadSignedInAccount();
-  showAuth();
 
   console.log('Rainbow Pong browser client loaded.');
 })();
