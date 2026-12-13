@@ -583,6 +583,7 @@
         app.readyByPlayer = {};
         app.localInput = { up: false, down: false };
         app.remoteInput = { up: false, down: false };
+        refreshPlayers().catch(console.warn);
         renderLobby();
       }
     });
@@ -632,7 +633,8 @@
         show(ui.over);
         setText(ui.overTitle, payload.title);
         const isWin = payload.scoreL >= WIN;
-        setText(ui.overSubtitle, (isWin ? 'Dominant performance on the left side!' : 'Clutch victory on the right side!') + (payload.xpResult?.xp_change !== undefined ? ' · ' + (payload.xpResult.xp_change >= 0 ? '+' : '') + payload.xpResult.xp_change + ' XP' : ''));
+        const myXpDelta = payload.xpResult ? (app.user?.id === payload.xpResult.winner_id ? payload.xpResult.winner_delta : payload.xpResult.loser_delta) : undefined;
+        setText(ui.overSubtitle, (isWin ? 'Dominant performance on the left side!' : 'Clutch victory on the right side!') + (myXpDelta !== undefined ? ' · ' + (myXpDelta >= 0 ? '+' : '') + myXpDelta + ' XP' : ''));
         setText(
           ui.overScore,
           `Final Score: ${payload.scoreL} - ${payload.scoreR}`
