@@ -179,6 +179,9 @@
   };
 
   function show(screen) {
+    const spotifyFrame = byId('spotify-player');
+    const leavingHome = ui.home && !ui.home.classList.contains('hidden') && screen !== ui.home;
+    if (leavingHome && spotifyFrame) spotifyFrame.src = 'about:blank';
     if (screen !== ui.over) {
       if (ui.endParticles) ui.endParticles.replaceChildren();
       ui.over?.classList.remove('win', 'loss');
@@ -187,6 +190,9 @@
       if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
+    if (screen === ui.home && spotifyFrame && spotifyFrame.src !== 'https://open.spotify.com/embed/track/285pBltuF7vW8TeWk8hdRR?utm_source=generator') {
+      spotifyFrame.src = 'https://open.spotify.com/embed/track/285pBltuF7vW8TeWk8hdRR?utm_source=generator';
+    }
   }
 
   function setText(el, value) {
