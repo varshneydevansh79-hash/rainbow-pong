@@ -1042,6 +1042,11 @@
       mode: style === 'NORMAL' ? 'NORMAL' : 'SPEED BALL',
       recentModes: [],
       roundNumber: 0,
+      modeElapsedFrames: 0,
+      nextMultiSpawnFrame: 25 * FPS,
+      nextDodgeSpawnFrame: 25 * FPS,
+      roundBaseSpeed: BASE_SPEED,
+      speedRampMultiplier: 1,
 
       scoreL: 0,
       scoreR: 0,
@@ -1119,6 +1124,11 @@
       ? 1
       : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
     const roundBallSpeed = BASE_SPEED * paceMultiplier;
+    g.modeElapsedFrames = 0;
+    g.nextMultiSpawnFrame = 25 * FPS;
+    g.nextDodgeSpawnFrame = 25 * FPS;
+    g.roundBaseSpeed = roundBallSpeed;
+    g.speedRampMultiplier = 1;
 
     g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
@@ -1203,6 +1213,45 @@
     setText(ui.modeLabel, 'MODE: ' + g.mode);
     setText(ui.hint, hints[g.mode]);
     setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
+  }
+
+  function createTimedBall(dir, yOffset = 0) {
+    const g = app.game;
+    const angle = rand(-.45, .45);
+    const speed = (g.roundBaseSpeed || BASE_SPEED) * (g.speedRampMultiplier || 1);
+    return {
+      x: W / 2 - g.ballSize / 2,
+      y: H / 2 - g.ballSize / 2 + yOffset,
+      vx: dir * speed * Math.cos(angle),
+      vy: speed * Math.sin(angle),
+      speed, lastHitter: null, boostInside: [], extra: true, alpha: 1
+    };
+  }
+
+  function addTimedMultiBall() {
+    app.game.balls.push(createTimedBall(choice([-1, 1]), rand(-55, 55)));
+  }
+
+  function addTimedDodgePair() {
+    const g = app.game;
+    [-1, 1].forEach((dir, i) => {
+      const angle = rand(-.45, .45);
+      const speed = (g.roundBaseSpeed || BASE_SPEED) * (g.speedRampMultiplier || 1);
+      g.balls.push({
+        x: W / 2 - g.ballSize / 2 + (i ? 16 : -16),
+        y: H / 2 - g.ballSize / 2 + (i ? 35 : -35),
+        vx: dir * speed * Math.cos(angle), vy: speed * Math.sin(angle),
+        speed, lastHitter: null, boostInside: [], extra: true, alpha: 1
+      });
+    });
+  }
+
+  function fadeExtraDodgeballs() {
+    const g = app.game;
+    const extras = g.balls.filter(ball => ball.extra && !ball.fadeOut);
+    if (!extras.length) return;
+    extras.forEach(ball => { ball.fadeOut = true; });
+    g.nextDodgeSpawnFrame = g.modeElapsedFrames + 30 * FPS;
   }
 
   function makeZones(count) {
@@ -1626,6 +1675,11 @@
       }
 
       if (g.mode === 'DODGEBALL') {
+        if (b.fadeOut) {
+          b.alpha = Math.max(0, (b.alpha ?? 1) - 1 / 30);
+          if (b.alpha <= 0) g.balls = g.balls.filter(ball => ball !== b);
+          continue;
+        }
         if (b.x <= 0) {
           b.x = 0;
           b.vx = Math.abs(b.vx);
@@ -1656,6 +1710,7 @@
         ) {
           g.dodgeLivesL--;
           loseLife('LEFT', g.dodgeLivesL);
+          fadeExtraDodgeballs();
           g.dodgeCoolL = 18;
           b.y = leftImpactY;
           b.x = leftPlane + 2;
@@ -1674,6 +1729,7 @@
         ) {
           g.dodgeLivesR--;
           loseLife('RIGHT', g.dodgeLivesR);
+          fadeExtraDodgeballs();
           g.dodgeCoolR = 18;
           b.y = rightImpactY;
           b.x = rightPlane - 2;
@@ -1727,7 +1783,8 @@
             return;
           }
 
-          respawn(b, 1);
+          g.balls = g.balls.filter(ball => ball !== b);
+          g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
         } else if (g.mode === 'DONT HIT JUICE') {
           // Missing the left paddle costs one life, but does not end the match.
           g.juiceLivesL--;
@@ -1755,7 +1812,8 @@
             return;
           }
 
-          respawn(b, -1);
+          g.balls = g.balls.filter(ball => ball !== b);
+          g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
         } else if (g.mode === 'DONT HIT JUICE') {
           // Missing the right paddle costs one life, but does not end the match.
           g.juiceLivesR--;
@@ -1800,6 +1858,31 @@
     if (g.countdown > 0) {
       g.countdown--;
     } else {
+      g.modeElapsedFrames++;
+
+      // Hidden active-play timers: paused and countdown frames do not count.
+      if (g.mode !== 'SPEED BALL') {
+        const rampStep = Math.min(50, Math.floor(g.modeElapsedFrames / (5 * FPS)));
+        const nextMultiplier = 1 + rampStep * 0.01;
+        if (nextMultiplier > g.speedRampMultiplier) {
+          const ratio = nextMultiplier / g.speedRampMultiplier;
+          g.balls.forEach(ball => {
+            ball.vx *= ratio;
+            ball.vy *= ratio;
+            ball.speed *= ratio;
+          });
+          g.speedRampMultiplier = nextMultiplier;
+        }
+      }
+
+      if (g.mode === 'MULTI-BALL' && g.modeElapsedFrames >= g.nextMultiSpawnFrame) {
+        addTimedMultiBall();
+        g.nextMultiSpawnFrame += 15 * FPS;
+      } else if (g.mode === 'DODGEBALL' && g.modeElapsedFrames >= g.nextDodgeSpawnFrame) {
+        addTimedDodgePair();
+        g.nextDodgeSpawnFrame += 15 * FPS;
+      }
+
       movePaddles();
 
       if (g.mode === 'AIR HOCKEY') {
@@ -2050,6 +2133,8 @@
     drawPaddle(W - 25 - PW, g.rightY, g.paddleH, .66);
 
     g.balls.forEach((b, i) => {
+      ctx.save();
+      ctx.globalAlpha = b.alpha ?? 1;
       ctx.beginPath();
       ctx.arc(
         b.x + g.ballSize / 2,
@@ -2064,6 +2149,7 @@
         : rainbow(.33 + i * .12);
 
       ctx.fill();
+      ctx.restore();
     });
 
     if (g.countdown > 0) {
@@ -2113,6 +2199,11 @@
         ...b,
         boostInside: [...(b.boostInside || [])]
       })),
+      modeElapsedFrames: g.modeElapsedFrames,
+      nextMultiSpawnFrame: g.nextMultiSpawnFrame,
+      nextDodgeSpawnFrame: g.nextDodgeSpawnFrame,
+      roundBaseSpeed: g.roundBaseSpeed,
+      speedRampMultiplier: g.speedRampMultiplier,
 
       countdown: g.countdown,
 
