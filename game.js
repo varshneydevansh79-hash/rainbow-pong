@@ -1210,7 +1210,8 @@
         vy: roundBallSpeed * Math.sin(angle),
         speed: roundBallSpeed,
         lastHitter: null,
-        boostInside: []
+        boostInside: [],
+        extra: false
       });
     }
 
@@ -1826,6 +1827,10 @@
           }
 
           g.balls = g.balls.filter(ball => ball !== b);
+          // Keep the two-ball baseline alive and restart the extra-ball timer.
+          const replacement = createTimedBall(1, rand(-45, 45));
+          replacement.extra = false;
+          g.balls.push(replacement);
           g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
         } else if (g.mode === 'DONT HIT JUICE') {
           // Missing the left paddle costs one life, but does not end the match.
@@ -1855,6 +1860,10 @@
           }
 
           g.balls = g.balls.filter(ball => ball !== b);
+          // Keep the two-ball baseline alive and restart the extra-ball timer.
+          const replacement = createTimedBall(-1, rand(-45, 45));
+          replacement.extra = false;
+          g.balls.push(replacement);
           g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
         } else if (g.mode === 'DONT HIT JUICE') {
           // Missing the right paddle costs one life, but does not end the match.
@@ -1871,6 +1880,43 @@
         } else {
           point(-1);
           return;
+        }
+      }
+    }
+
+    // Resolve collisions after every ball has moved, for every multi-ball mode.
+    resolveBallCollisions();
+  }
+
+  function resolveBallCollisions() {
+    const g = app.game;
+    if (!g || g.balls.length < 2) return;
+    const diameter = g.ballSize;
+    const radius = diameter / 2;
+
+    for (let i = 0; i < g.balls.length; i++) {
+      for (let j = i + 1; j < g.balls.length; j++) {
+        const a = g.balls[i], b = g.balls[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const distance = Math.hypot(dx, dy);
+        if (distance >= diameter) continue;
+
+        const nx = distance > 0.0001 ? dx / distance : 1;
+        const ny = distance > 0.0001 ? dy / distance : 0;
+        const overlap = diameter - distance;
+        a.x -= nx * overlap / 2;
+        a.y -= ny * overlap / 2;
+        b.x += nx * overlap / 2;
+        b.y += ny * overlap / 2;
+
+        // Equal-mass elastic collision: exchange normal velocity components.
+        const relativeNormalSpeed = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+        if (relativeNormalSpeed < 0) {
+          a.vx += relativeNormalSpeed * nx;
+          a.vy += relativeNormalSpeed * ny;
+          b.vx -= relativeNormalSpeed * nx;
+          b.vy -= relativeNormalSpeed * ny;
         }
       }
     }
