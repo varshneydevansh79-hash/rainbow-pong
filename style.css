@@ -891,3 +891,47 @@ input {
         animation-duration: 8s;
     }
 }
+
+
+/* Single-player computer difficulty selection */
+.difficulty-options {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: min(620px, 100%);
+    margin: 24px auto;
+}
+
+.difficulty-button {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    min-width: 0;
+    min-height: 82px;
+    margin: 0;
+    padding: 14px 10px;
+    color: #09051b;
+    background: #00eaff;
+    border: 1px solid rgba(255,255,255,.24);
+    box-shadow: 0 0 14px rgba(0,234,255,.12);
+}
+
+.difficulty-button span {
+    color: rgba(9,5,27,.78);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+}
+
+.difficulty-button.beginner { background: #39ff88; }
+.difficulty-button.novice { background: #a7ef68; }
+.difficulty-button.intermediate { background: #ffe45c; }
+.difficulty-button.advanced { background: #ffad55; }
+.difficulty-button.elite { background: #ff4d9d; }
+
+@media (max-width: 600px) {
+    .difficulty-options { grid-template-columns: 1fr; }
+    .difficulty-button { min-height: 68px; }
+}
