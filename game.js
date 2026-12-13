@@ -907,12 +907,14 @@
       }
 
       const mode = app.gameMode.toLowerCase();
+      app.matchId = crypto.randomUUID();
 
       const { error } = await client
         .from('rooms')
         .update({
           game_mode: mode,
-          status: 'playing'
+          status: 'playing',
+          match_id: app.matchId
         })
         .eq('id', app.room.id)
         .eq('host_id', app.user.id);
@@ -2104,8 +2106,9 @@
     app.raf = 0;
   }
 
-  function startMatch(style) {
+  function startMatch(style, matchId) {
     stopLoop();
+    app.matchId = matchId || crypto.randomUUID();
 
     app.gameMode = style;
     app.playerCount = app.room ? 2 : (app.localPlayers || 1);
