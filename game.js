@@ -320,12 +320,11 @@
     if (!app.user || !app.matchId || !client) return null;
     if (app.room) {
       if (!app.isHost) return null;
-      const left = app.roomPlayers.find(p => p.player_id === app.user.id);
-      const right = app.roomPlayers.find(p => p.player_id !== app.user.id);
-      const winner = winnerSide === 'left' ? left : right;
-      const loser = winnerSide === 'left' ? right : left;
-      if (!winner || !loser) return null;
-      const { data, error } = await client.rpc('rainbow_pong_settle_pvp', { p_match_id: app.matchId, p_winner_id: winner.player_id, p_loser_id: loser.player_id });
+      const opponentId = app.matchOpponentId || app.roomPlayers.find(p => p.player_id !== app.user.id)?.player_id;
+      if (!opponentId) return null;
+      const winnerId = winnerSide === 'left' ? app.user.id : opponentId;
+      const loserId = winnerSide === 'left' ? opponentId : app.user.id;
+      const { data, error } = await client.rpc('rainbow_pong_settle_pvp', { p_match_id: app.matchId, p_winner_id: winnerId, p_loser_id: loserId });
       if (error) throw error;
       await refreshProgress(); return data;
     }
