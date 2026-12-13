@@ -163,7 +163,7 @@ begin
   end;
   if v_award is null then raise exception 'Unknown bot difficulty'; end if;
 
-  v_delta := case when p_won then v_award else -ceil(v_award / 2.0)::bigint end;
+  v_delta := case when p_won then v_award else case v_difficulty when 'BEGINNER' then -5 when 'NOVICE' then -10 when 'INTERMEDIATE' then -17 when 'ADVANCED' then -25 when 'ELITE' then -38 end end;
 
   select total_xp into v_old_xp
   from public.profiles where id = auth.uid() for update;
@@ -229,14 +229,16 @@ security definer
 set search_path = public
 as $$
   select count(*) + 1
-  from public.profiles p
-  where (public.rainbow_pong_level_for_xp(p.total_xp),
-         p.total_xp,
-         p.username) >
-        (select public.rainbow_pong_level_for_xp(me.total_xp),
-                me.total_xp,
-                me.username
-         from public.profiles me
-         where me.id = auth.uid());
+  from public.profiles me
+  join public.profiles p on p.id <> me.id
+  where me.id = auth.uid()
+    and (
+      public.rainbow_pong_level_for_xp(p.total_xp) > public.rainbow_pong_level_for_xp(me.total_xp)
+      or (
+        public.rainbow_pong_level_for_xp(p.total_xp) = public.rainbow_pong_level_for_xp(me.total_xp)
+        and p.total_xp > me.total_xp
+      )
+      or (p.total_xp = me.total_xp and p.username < me.username)
+    );
 $$;
 grant execute on function public.rainbow_pong_my_level_rank() to authenticated;
