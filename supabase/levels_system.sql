@@ -33,7 +33,7 @@ declare
   v_remaining numeric := greatest(0, coalesce(p_total_xp, 0));
   v_cost numeric;
 begin
-  while v_level < 100000 loop
+  loop
     v_cost := 100 + 25 * power(v_level - 1, 2);
     if v_remaining < v_cost then
       exit;
