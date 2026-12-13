@@ -45,6 +45,10 @@
 
   const ui = {
     auth: byId('auth-screen'),
+    leaderboard: byId('leaderboard-screen'), leaderboardList: byId('leaderboard-list'),
+    leaderboardSelf: byId('leaderboard-self'), leaderboardMessage: byId('leaderboard-message'),
+    leaderboardBtn: byId('leaderboard-button'), leaderboardBackBtn: byId('leaderboard-back-button'),
+    accountLevel: byId('account-level'), accountProgress: byId('account-progress'), disconnectNotice: byId('disconnect-notice'),
     account: byId('account-screen'),
     home: byId('home-screen'),
     lobby: byId('lobby-screen'),
@@ -156,7 +160,8 @@
     pending: false,
     matchStarted: false,
     readyByPlayer: {},
-    rosterIds: []
+    rosterIds: [], totalXp: 0, currentLevel: 1, matchId: null,
+    disconnectTimer: null, disconnectInterval: null, disconnectOpponentId: null
   };
 
   const hints = {
@@ -177,7 +182,7 @@
       if (ui.endParticles) ui.endParticles.replaceChildren();
       ui.over?.classList.remove('win', 'loss');
     }
-    [ui.auth, ui.account, ui.home, ui.lobby, ui.difficulty, ui.style, ui.game, ui.over].forEach(s => {
+    [ui.auth, ui.account, ui.home, ui.lobby, ui.leaderboard, ui.difficulty, ui.style, ui.game, ui.over].forEach(s => {
       if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
@@ -195,6 +200,76 @@
 
   function username(){return(app.currentAccount||app.nickname||'').trim().slice(0,20);}
 
+  function levelForXp(totalXp) {
+    let remaining = Math.max(0, Number(totalXp) || 0), level = 1;
+    while (level < 100000) {
+      const cost = 100 + 25 * (level - 1) ** 2;
+      if (remaining < cost) break;
+      remaining -= cost; level++;
+    }
+    return level;
+  }
+  function levelProgress(totalXp) {
+    let remaining = Math.max(0, Number(totalXp) || 0), level = 1;
+    while (level < 100000) {
+      const cost = 100 + 25 * (level - 1) ** 2;
+      if (remaining < cost) return { level, into: remaining, needed: cost };
+      remaining -= cost; level++;
+    }
+    return { level, into: 0, needed: 0 };
+  }
+  async function refreshProgress() {
+    if (!client || !app.user) return;
+    const { data, error } = await client.from('profiles').select('username,total_xp').eq('id', app.user.id).single();
+    if (error) throw error;
+    app.currentAccount = data.username; app.nickname = data.username;
+    app.totalXp = Number(data.total_xp || 0); app.currentLevel = levelForXp(app.totalXp);
+    const p = levelProgress(app.totalXp);
+    setText(ui.accountLevel, 'LEVEL ' + app.currentLevel + ' · ' + app.totalXp.toLocaleString() + ' XP');
+    setText(ui.accountProgress, p.into.toLocaleString() + ' / ' + p.needed.toLocaleString() + ' XP toward Level ' + (p.level + 1));
+    setText(ui.menuWelcome, 'WELCOME ' + app.currentAccount.toUpperCase() + ' • LEVEL ' + app.currentLevel);
+    if (ui.nickname) { ui.nickname.value = data.username; ui.nickname.readOnly = true; }
+    return data;
+  }
+  async function refreshLeaderboard() {
+    setText(ui.leaderboardMessage, 'Loading global rankings…');
+    if (ui.leaderboardList) ui.leaderboardList.replaceChildren();
+    const { data, error } = await client.rpc('rainbow_pong_top_levels');
+    if (error) { setText(ui.leaderboardMessage, 'Leaderboard unavailable. Apply the Levels SQL migration in Supabase.'); return; }
+    (data || []).forEach(row => {
+      const li = document.createElement('li');
+      const name = document.createElement('span'); name.className = 'leaderboard-name'; name.textContent = row.username;
+      const level = document.createElement('span'); level.className = 'leaderboard-level'; level.textContent = 'LEVEL ' + row.level;
+      li.append(name, level); ui.leaderboardList?.appendChild(li);
+    });
+    setText(ui.leaderboardMessage, data?.length ? '' : 'No ranked accounts yet.');
+    if (app.user) {
+      const { data: rank, error: rankError } = await client.rpc('rainbow_pong_my_level_rank');
+      setText(ui.leaderboardSelf, rankError ? '' : 'YOUR GLOBAL RANK: #' + rank);
+    }
+  }
+  async function settleCompletedMatch(winnerSide) {
+    if (!app.user || !app.matchId || !client) return null;
+    if (app.room) {
+      if (!app.isHost) return null;
+      const left = app.roomPlayers.find(p => p.player_id === app.user.id);
+      const right = app.roomPlayers.find(p => p.player_id !== app.user.id);
+      const winner = winnerSide === 'left' ? left : right;
+      const loser = winnerSide === 'left' ? right : left;
+      if (!winner || !loser) return null;
+      const { data, error } = await client.rpc('rainbow_pong_settle_pvp', { p_match_id: app.matchId, p_winner_id: winner.player_id, p_loser_id: loser.player_id });
+      if (error) throw error;
+      await refreshProgress(); return data;
+    }
+    if ((app.localPlayers || 1) === 1) {
+      const { data, error } = await client.rpc('rainbow_pong_settle_bot', { p_match_id: app.matchId, p_won: winnerSide === 'left', p_difficulty: app.botDifficulty });
+      if (error) throw error;
+      await refreshProgress(); return data;
+    }
+    return null;
+  }
+
+
   function setBusy(value) {
     app.pending = value;
 
@@ -207,9 +282,7 @@
     if(!client)throw new Error('Supabase did not load. Refresh and try again.');
     const {data,error}=await client.auth.getSession();if(error)throw error;app.user=data.session?.user||null;
     if(!app.user||app.user.is_anonymous)throw new Error('Please log in to your permanent Rainbow Pong account first.');
-    const {data:p,error:e}=await client.from('profiles').select('username').eq('id',app.user.id).single();
-    if(e||!p?.username)throw new Error('Could not load your player profile: '+(e?.message||'Profile missing.'));
-    app.currentAccount=p.username;app.nickname=p.username;if(ui.nickname){ui.nickname.value=p.username;ui.nickname.readOnly=true;}return app.user;
+    await refreshProgress(); return app.user;
   }
 
   function makeRoomCode() {
@@ -2247,12 +2320,14 @@
   const validUsername=name=>/^[A-Za-z0-9_]{3,20}$/.test(name);
   function showAuth(message=''){setText(ui.authMessage,message);if(ui.authPassword)ui.authPassword.value='';show(ui.auth);}
   function enterAccount(name,message=''){app.currentAccount=name;app.nickname=name;if(ui.nickname){ui.nickname.value=name;ui.nickname.readOnly=true;}setText(ui.welcome,`Welcome, ${name}!`);setText(ui.accountMessage,message);setText(ui.menuWelcome,`WELCOME ${name.toUpperCase()} • FIRST TO ${WIN}`);show(ui.account);}
-  async function loadSignedInAccount(){if(!client){showAuth('Could not connect to the account service. Refresh and try again.');return;}try{const {data,error}=await client.auth.getSession();if(error)throw error;const user=data.session?.user;if(!user||user.is_anonymous){if(user?.is_anonymous)await client.auth.signOut();app.user=null;app.currentAccount=null;showAuth();return;}app.user=user;const {data:p,error:e}=await client.from('profiles').select('username').eq('id',user.id).single();if(e||!p?.username)throw new Error('Your account profile could not be loaded. Please log in again.');enterAccount(p.username,'You are already logged in.');}catch(e){console.error('Session restore failed:',e);showAuth(e?.message||'Could not restore your account. Please log in again.');}}
-  ui.signupBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Username must be 3–20 letters, numbers, or underscores.');return;}if(password.length<8){setText(ui.authMessage,'Password must be at least 8 characters.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Creating your account...');try{const {data,error}=await client.auth.signUp({email:accountEmail(name),password,options:{data:{username:name}}});if(error)throw error;if(!data.session||!data.user||data.user.is_anonymous){setText(ui.authMessage,'Account created, but no session started. Confirm that Email confirmation is OFF, then log in.');return;}app.user=data.user;const {data:p,error:e}=await client.from('profiles').select('username').eq('id',data.user.id).single();if(e||!p?.username)throw new Error('The account was created, but its player profile was not found. Check the profile-creation trigger.');enterAccount(p.username,'Account created successfully. Your username cannot be changed.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Sign-up failed:',e);const m=e?.message||'Could not create your account.';setText(ui.authMessage,/already registered|already exists|user already/i.test(m)||e?.code==='23505'?'That username is already taken. Choose another or log in.':m);}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
-  ui.loginBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Enter a valid username (3–20 letters, numbers, or underscores).');return;}if(!password){setText(ui.authMessage,'Enter your password.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Logging in...');try{const {data,error}=await client.auth.signInWithPassword({email:accountEmail(name),password});if(error)throw error;if(!data.user||data.user.is_anonymous)throw new Error('No permanent account was returned.');app.user=data.user;const {data:p,error:e}=await client.from('profiles').select('username').eq('id',data.user.id).single();if(e||!p?.username)throw new Error('Your account profile could not be loaded.');enterAccount(p.username,'You are now logged in.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Login failed:',e);setText(ui.authMessage,'Incorrect username or password, or the account could not be reached.');}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
+  async function loadSignedInAccount(){if(!client){showAuth('Could not connect to the account service. Refresh and try again.');return;}try{const {data,error}=await client.auth.getSession();if(error)throw error;const user=data.session?.user;if(!user||user.is_anonymous){if(user?.is_anonymous)await client.auth.signOut();app.user=null;app.currentAccount=null;showAuth();return;}app.user=user;await refreshProgress();enterAccount(app.currentAccount,'You are already logged in.');}catch(e){console.error('Session restore failed:',e);showAuth(e?.message||'Could not restore your account. Please log in again.');}}
+  ui.signupBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Username must be 3–20 letters, numbers, or underscores.');return;}if(password.length<8){setText(ui.authMessage,'Password must be at least 8 characters.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Creating your account...');try{const {data,error}=await client.auth.signUp({email:accountEmail(name),password,options:{data:{username:name}}});if(error)throw error;if(!data.session||!data.user||data.user.is_anonymous){setText(ui.authMessage,'Account created, but no session started. Confirm that Email confirmation is OFF, then log in.');return;}app.user=data.user;await refreshProgress();enterAccount(app.currentAccount,'Account created successfully. Your username cannot be changed.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Sign-up failed:',e);const m=e?.message||'Could not create your account.';setText(ui.authMessage,/already registered|already exists|user already/i.test(m)||e?.code==='23505'?'That username is already taken. Choose another or log in.':m);}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
+  ui.loginBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Enter a valid username (3–20 letters, numbers, or underscores).');return;}if(!password){setText(ui.authMessage,'Enter your password.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Logging in...');try{const {data,error}=await client.auth.signInWithPassword({email:accountEmail(name),password});if(error)throw error;if(!data.user||data.user.is_anonymous)throw new Error('No permanent account was returned.');app.user=data.user;await refreshProgress();enterAccount(app.currentAccount,'You are now logged in.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Login failed:',e);setText(ui.authMessage,'Incorrect username or password, or the account could not be reached.');}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
   ui.continueBtn?.addEventListener('click',()=>{if(!app.currentAccount||!app.user||app.user.is_anonymous){showAuth('Please log in to continue.');return;}setText(ui.menuWelcome,`WELCOME ${app.currentAccount.toUpperCase()} • FIRST TO ${WIN}`);show(ui.home);});
   ui.logoutBtn?.addEventListener('click',async()=>{if(app.room)await leaveParty();try{if(client){const {error}=await client.auth.signOut();if(error)throw error;}app.user=null;app.currentAccount=null;app.nickname='Player';if(ui.nickname){ui.nickname.value='';ui.nickname.readOnly=true;}showAuth('You have been logged out.');}catch(e){console.error('Logout failed:',e);setText(ui.accountMessage,'Logout failed. Please try again.');}});
   ui.accountBtn?.addEventListener('click',()=>{if(app.currentAccount)enterAccount(app.currentAccount,'Your account is active.');else showAuth();});
+  ui.leaderboardBtn?.addEventListener('click',()=>{show(ui.leaderboard);refreshLeaderboard().catch(error=>setText(ui.leaderboardMessage,error.message));});
+  ui.leaderboardBackBtn?.addEventListener('click',()=>show(ui.home));
 
   ui.onePlayerBtn?.addEventListener('click', () => { app.localPlayers = 1; renderDifficulty(); });
   ui.twoPlayerBtn?.addEventListener('click', () => { app.localPlayers = 2; renderStyle(); });
