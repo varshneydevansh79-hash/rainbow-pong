@@ -955,16 +955,13 @@
     }
 
     if (g.mode === 'INVISIBLE WALL') {
-      // Two equal-sized barriers travel continuously in separate vertical lanes.
+      // Both equal-sized barriers travel across the entire vertical midline.
       const wallH = Math.round(H * 0.16);
-      const laneGap = 12;
-      const topMin = 35;
-      const topMax = H / 2 - laneGap - wallH;
-      const bottomMin = H / 2 + laneGap;
-      const bottomMax = H - 35 - wallH;
+      const minY = 35;
+      const maxY = H - 35 - wallH;
       g.walls = [
-        { x: W / 2 - 11, y: rand(topMin, topMax), w: 22, h: wallH, vy: 1.8, minY: topMin, maxY: topMax, reveal: 0 },
-        { x: W / 2 - 11, y: rand(bottomMin, bottomMax), w: 22, h: wallH, vy: -1.8, minY: bottomMin, maxY: bottomMax, reveal: 0 }
+        { x: W / 2 - 11, y: rand(minY, H / 2 - wallH), w: 22, h: wallH, vy: 1.8, minY, maxY, reveal: 0 },
+        { x: W / 2 - 11, y: rand(H / 2, maxY), w: 22, h: wallH, vy: -1.8, minY, maxY, reveal: 0 }
       ];
     }
 
