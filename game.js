@@ -632,9 +632,7 @@
         show(ui.over);
         setText(ui.overTitle, payload.title);
         const isWin = payload.scoreL >= WIN;
-        setText(ui.overSubtitle, isWin
-          ? 'Dominant performance on the left side!'
-          : 'Clutch victory on the right side!');
+        setText(ui.overSubtitle, (isWin ? 'Dominant performance on the left side!' : 'Clutch victory on the right side!') + (payload.xpResult?.xp_change !== undefined ? ' · ' + (payload.xpResult.xp_change >= 0 ? '+' : '') + payload.xpResult.xp_change + ' XP' : ''));
         setText(
           ui.overScore,
           `Final Score: ${payload.scoreL} - ${payload.scoreR}`
