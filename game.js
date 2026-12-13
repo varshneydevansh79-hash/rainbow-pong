@@ -1097,6 +1097,8 @@
           const needsFlap = g.rightY + g.paddleH / 2 > incoming.y + g.ballSize / 2 + (bot.error * .35);
           if (needsFlap && Math.random() > (bot.error / 110)) {
             g.rightV = -7.2 - bot.speed * .12;
+            g.rightFlap = true;
+            g.rightWing = 1;
             g.aiFlapCooldown = bot.reaction;
           }
         }
