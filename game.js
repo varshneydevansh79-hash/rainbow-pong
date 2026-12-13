@@ -220,8 +220,13 @@
   }
   async function refreshProgress() {
     if (!client || !app.user) return;
-    const { data, error } = await client.from('profiles').select('username,total_xp').eq('id', app.user.id).single();
-    if (error) throw error;
+    let { data, error } = await client.from('profiles').select('username,total_xp').eq('id', app.user.id).single();
+    if (error && (error.code === '42703' || /total_xp|column.*does not exist/i.test(error.message || ''))) {
+      const fallback = await client.from('profiles').select('username').eq('id', app.user.id).single();
+      if (fallback.error) throw fallback.error;
+      data = { ...fallback.data, total_xp: 0 };
+      setText(ui.accountMessage, 'Apply supabase/levels_system.sql to enable saved XP and levels.');
+    } else if (error) throw error;
     app.currentAccount = data.username; app.nickname = data.username;
     app.totalXp = Number(data.total_xp || 0); app.currentLevel = levelForXp(app.totalXp);
     const p = levelProgress(app.totalXp);
