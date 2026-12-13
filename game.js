@@ -1280,7 +1280,7 @@
         for (const wall of g.walls || []) {
           const crossed =
             (oldX + g.ballSize <= wall.x && b.x + g.ballSize >= wall.x) ||
-            (b.x >= wall.x + wall.w && oldX <= wall.x + wall.w);
+            (oldX >= wall.x + wall.w && b.x <= wall.x + wall.w);
           const overlapsY =
             b.y + g.ballSize >= wall.y && b.y <= wall.y + wall.h;
 
