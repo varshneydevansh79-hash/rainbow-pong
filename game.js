@@ -1596,7 +1596,7 @@
     const lift = amount * 13;
     const rootY = y + h * .5;
     const direction = side === 'left' ? -1 : 1;
-    const rootX = side === 'left' ? x + PW : x;
+    const rootX = side === 'left' ? x : x + PW;
     const tint = rainbow(offset);
     ctx.save();
     ctx.lineCap = 'round';
