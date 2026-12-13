@@ -248,6 +248,74 @@
       setText(ui.leaderboardSelf, rankError ? '' : 'YOUR GLOBAL RANK: #' + rank);
     }
   }
+
+  function clearDisconnectTimers() {
+    if (app.disconnectTimer) clearTimeout(app.disconnectTimer);
+    if (app.disconnectInterval) clearInterval(app.disconnectInterval);
+    app.disconnectTimer = null;
+    app.disconnectInterval = null;
+    app.disconnectOpponentId = null;
+    ui.disconnectNotice?.classList.add('hidden');
+  }
+
+  function handlePresenceSync() {
+    if (!app.room || !app.matchStarted || !app.roomChannel || !app.user) return;
+    const opponent = app.roomPlayers.find(p => p.player_id !== app.user.id);
+    if (!opponent) return;
+    const state = app.roomChannel.presenceState();
+    const isOnline = Object.values(state).flat().some(item => item.playerId === opponent.player_id);
+    if (isOnline) {
+      if (app.disconnectTimer) {
+        clearDisconnectTimers();
+        if (ui.disconnectNotice) {
+          ui.disconnectNotice.textContent = 'OPPONENT RECONNECTED — MATCH RESUMING';
+          ui.disconnectNotice.classList.remove('hidden');
+          setTimeout(() => ui.disconnectNotice?.classList.add('hidden'), 2500);
+        }
+      }
+      return;
+    }
+    if (app.disconnectTimer || app.disconnectOpponentId === opponent.player_id) return;
+    app.disconnectOpponentId = opponent.player_id;
+    let seconds = 10;
+    if (ui.disconnectNotice) {
+      ui.disconnectNotice.textContent = 'OPPONENT DISCONNECTED — RECONNECT WITHIN 10 SECONDS';
+      ui.disconnectNotice.classList.remove('hidden');
+    }
+    app.disconnectInterval = setInterval(() => {
+      seconds--;
+      if (ui.disconnectNotice && seconds > 0) {
+        ui.disconnectNotice.textContent = 'OPPONENT DISCONNECTED — RECONNECT WITHIN ' + seconds + ' SECONDS';
+      }
+    }, 1000);
+    app.disconnectTimer = setTimeout(() => {
+      const missingId = app.disconnectOpponentId;
+      clearDisconnectTimers();
+      finishDisconnectForfeit(missingId).catch(sayError);
+    }, 10000);
+  }
+
+  async function finishDisconnectForfeit(opponentId) {
+    if (!app.room || !app.matchStarted || !app.game || app.game.over || !app.matchId || !opponentId) return;
+    app.game.over = true;
+    app.matchStarted = false;
+    stopLoop();
+    const { data, error } = await client.rpc('rainbow_pong_settle_pvp', {
+      p_match_id: app.matchId, p_winner_id: app.user.id, p_loser_id: opponentId
+    });
+    if (error) throw error;
+    await refreshProgress();
+    show(ui.over);
+    setText(ui.overTitle, 'OPPONENT FORFEITED — YOU WIN!');
+    setText(ui.overSubtitle, 'Your opponent did not reconnect within 10 seconds.');
+    setText(ui.overScore, 'XP +' + (data?.xp_change ?? 'updated'));
+    startEndParticles(true);
+    await app.roomChannel?.send({
+      type: 'broadcast', event: 'match-over',
+      payload: { scoreL: app.game.scoreL, scoreR: app.game.scoreR, title: 'OPPONENT FORFEITED — YOU WIN!', forfeit: true }
+    });
+  }
+
   async function settleCompletedMatch(winnerSide) {
     if (!app.user || !app.matchId || !client) return null;
     if (app.room) {
@@ -477,10 +545,12 @@
 
     const channel = client.channel(
       'pong-room-' + app.room.id,
-      { config: { broadcast: { ack: true } } }
+      { config: { broadcast: { ack: true }, presence: { key: app.user.id } } }
     );
 
     app.roomChannel = channel;
+
+    channel.on('presence', { event: 'sync' }, () => handlePresenceSync());
 
     channel.on('broadcast', { event: 'ready-state' }, ({ payload }) => {
       if (!payload?.playerId || !app.roomPlayers.some(p => p.player_id === payload.playerId)) return;
@@ -498,6 +568,7 @@
 
     channel.on('broadcast', { event: 'player-left' }, ({ payload }) => {
       if (!payload?.playerId || payload.playerId === app.user?.id) return;
+      if (app.matchStarted) return; // Presence handles the 10-second in-match reconnect window.
       if (payload.isHost && !app.isHost) {
         clearRoomLocally('The host left the party.');
       } else if (app.isHost && !payload.isHost) {
@@ -605,6 +676,7 @@
       console.log('Room Realtime status:', status);
 
       if (status === 'SUBSCRIBED') {
+        channel.track({ playerId: app.user.id, username: app.currentAccount, onlineAt: new Date().toISOString() }).catch(console.warn);
         const playerId = app.user?.id;
         if (playerId) {
           channel.send({
@@ -2109,6 +2181,7 @@
 
   function startMatch(style, matchId) {
     stopLoop();
+    clearDisconnectTimers();
     app.matchId = matchId || crypto.randomUUID();
 
     app.gameMode = style;
