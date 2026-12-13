@@ -178,68 +178,6 @@
     'SHATTER PONG': 'Every paddle hit breaks off the shorter section. The longer section survives; a center hit cuts the paddle in half.',
   };
 
-  const SPOTIFY_TRACK_URL = 'https://open.spotify.com/track/285pBltuF7vW8TeWk8hdRR';
-  let spotifyController = null;
-  let spotifyApiReady = false;
-  let spotifyHomeActive = false;
-  let spotifyLastWasPlaying = false;
-  let spotifyLoopRestarting = false;
-
-  function startSpotifyPlayer() {
-    if (spotifyController || !spotifyApiReady) return;
-    const target = byId('spotify-player');
-    if (!target || !window.SpotifyIframeApi) return;
-    window.SpotifyIframeApi.createController(target, {
-      width: '100%',
-      height: '152',
-      url: SPOTIFY_TRACK_URL
-    }, controller => {
-      spotifyController = controller;
-      controller.addListener('playback_update', event => {
-        const state = event.data || {};
-        const endedNaturally = spotifyLastWasPlaying && state.isPaused &&
-          state.duration > 0 && state.position >= state.duration - 1200;
-        spotifyLastWasPlaying = !state.isPaused;
-        if (endedNaturally && !spotifyLoopRestarting) {
-          spotifyLoopRestarting = true;
-          controller.restart();
-          if (spotifyHomeActive) controller.play();
-        } else if (!state.isPaused) {
-          spotifyLoopRestarting = false;
-        }
-      });
-      controller.addListener('playback_started', () => {
-        spotifyLastWasPlaying = true;
-        spotifyLoopRestarting = false;
-      });
-      if (spotifyHomeActive) controller.play();
-    });
-  }
-
-  function setSpotifyHomeActive(active) {
-    spotifyHomeActive = active;
-    if (active) {
-      startSpotifyPlayer();
-      if (spotifyController) spotifyController.resume();
-    } else if (spotifyController) {
-      spotifyController.pause();
-      spotifyLastWasPlaying = false;
-    }
-  }
-
-  function loadSpotifyIframeApi() {
-    if (window.SpotifyIframeApi || window.onSpotifyIframeApiReady) return;
-    window.onSpotifyIframeApiReady = api => {
-      window.SpotifyIframeApi = api;
-      spotifyApiReady = true;
-      startSpotifyPlayer();
-    };
-    const script = document.createElement('script');
-    script.src = 'https://open.spotify.com/embed/iframe-api/v1';
-    script.async = true;
-    document.head.appendChild(script);
-  }
-  loadSpotifyIframeApi();
 
   function show(screen) {
     if (screen !== ui.over) {
@@ -250,7 +188,6 @@
       if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
-    setSpotifyHomeActive(screen === ui.home);
   }
 
   function setText(el, value) {
