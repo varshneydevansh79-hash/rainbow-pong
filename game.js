@@ -596,7 +596,7 @@
       ({ new: row }) => {
         if (row?.status === 'playing' && !app.isHost) {
           app.room.game_mode = row.game_mode;
-          startGuestMatch(row.game_mode);
+          startGuestMatch(row.game_mode, row.match_id);
         }
       }
     );
@@ -630,7 +630,7 @@
 
     const { data: room, error } = await client
       .from('rooms')
-      .select('status,game_mode')
+.select('status,game_mode,match_id')
       .eq('id', app.room.id)
       .maybeSingle();
 
@@ -642,11 +642,11 @@
     if (room?.status === 'playing') {
       app.room.game_mode = room.game_mode;
       await refreshPlayers();
-      startGuestMatch(room.game_mode);
+      startGuestMatch(room.game_mode, room.match_id);
     }
   }
 
-  function startGuestMatch(mode) {
+  function startGuestMatch(mode, matchId) {
     if (app.isHost || app.matchStarted) return;
 
     app.matchStarted = true;
@@ -655,7 +655,7 @@
       ? 'CHAOS'
       : 'NORMAL';
 
-    startMatch(style);
+    startMatch(style, matchId);
   }
 
   async function refreshPlayers() {
