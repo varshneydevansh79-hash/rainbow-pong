@@ -1445,6 +1445,18 @@
           }
 
           respawn(b, 1);
+        } else if (g.mode === 'DONT HIT JUICE') {
+          // Missing the left paddle costs one life, but does not end the match.
+          g.juiceLivesL--;
+          loseLife('LEFT', g.juiceLivesL);
+
+          if (g.juiceLivesL <= 0) {
+            point(1);
+            return;
+          }
+
+          respawn(b, 1);
+          g.countdown = 90;
         } else {
           point(1);
           return;
@@ -1461,6 +1473,18 @@
           }
 
           respawn(b, -1);
+        } else if (g.mode === 'DONT HIT JUICE') {
+          // Missing the right paddle costs one life, but does not end the match.
+          g.juiceLivesR--;
+          loseLife('RIGHT', g.juiceLivesR);
+
+          if (g.juiceLivesR <= 0) {
+            point(-1);
+            return;
+          }
+
+          respawn(b, -1);
+          g.countdown = 90;
         } else {
           point(-1);
           return;
