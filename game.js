@@ -1908,8 +1908,8 @@
 
       // Hidden active-play timers: paused and countdown frames do not count.
       if (g.mode !== 'SPEED BALL') {
-        const rampStep = Math.min(50, Math.floor(g.modeElapsedFrames / (5 * FPS)));
-        const nextMultiplier = 1 + rampStep * 0.04;
+        const rampPercent = Math.min(50, Math.floor(g.modeElapsedFrames / (5 * FPS)) * 4);
+        const nextMultiplier = 1 + rampPercent / 100;
         if (nextMultiplier > g.speedRampMultiplier) {
           const ratio = nextMultiplier / g.speedRampMultiplier;
           g.balls.forEach(ball => {
