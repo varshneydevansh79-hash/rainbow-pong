@@ -202,7 +202,7 @@
 
   function levelForXp(totalXp) {
     let remaining = Math.max(0, Number(totalXp) || 0), level = 1;
-    while (level < 100000) {
+    while (true) {
       const cost = 100 + 25 * (level - 1) ** 2;
       if (remaining < cost) break;
       remaining -= cost; level++;
@@ -627,6 +627,7 @@
         app.game.scoreR = payload.scoreR;
         app.game.over = true;
         app.matchStarted = false;
+        refreshProgress().catch(console.warn);
 
         stopLoop();
         show(ui.over);
@@ -2400,11 +2401,11 @@
   const accountEmail=name=>name.trim().toLowerCase()+ACCOUNT_EMAIL_DOMAIN;
   const validUsername=name=>/^[A-Za-z0-9_]{3,20}$/.test(name);
   function showAuth(message=''){setText(ui.authMessage,message);if(ui.authPassword)ui.authPassword.value='';show(ui.auth);}
-  function enterAccount(name,message=''){app.currentAccount=name;app.nickname=name;if(ui.nickname){ui.nickname.value=name;ui.nickname.readOnly=true;}setText(ui.welcome,`Welcome, ${name}!`);setText(ui.accountMessage,message);setText(ui.menuWelcome,`WELCOME ${name.toUpperCase()} • FIRST TO ${WIN}`);show(ui.account);}
+  function enterAccount(name,message=''){app.currentAccount=name;app.nickname=name;if(ui.nickname){ui.nickname.value=name;ui.nickname.readOnly=true;}setText(ui.welcome,`Welcome, ${name}!`);setText(ui.accountMessage,message);setText(ui.menuWelcome,`WELCOME ${name.toUpperCase()} • LEVEL ${app.currentLevel || 1}`);show(ui.account);}
   async function loadSignedInAccount(){if(!client){showAuth('Could not connect to the account service. Refresh and try again.');return;}try{const {data,error}=await client.auth.getSession();if(error)throw error;const user=data.session?.user;if(!user||user.is_anonymous){if(user?.is_anonymous)await client.auth.signOut();app.user=null;app.currentAccount=null;showAuth();return;}app.user=user;await refreshProgress();enterAccount(app.currentAccount,'You are already logged in.');}catch(e){console.error('Session restore failed:',e);showAuth(e?.message||'Could not restore your account. Please log in again.');}}
   ui.signupBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Username must be 3–20 letters, numbers, or underscores.');return;}if(password.length<8){setText(ui.authMessage,'Password must be at least 8 characters.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Creating your account...');try{const {data,error}=await client.auth.signUp({email:accountEmail(name),password,options:{data:{username:name}}});if(error)throw error;if(!data.session||!data.user||data.user.is_anonymous){setText(ui.authMessage,'Account created, but no session started. Confirm that Email confirmation is OFF, then log in.');return;}app.user=data.user;await refreshProgress();enterAccount(app.currentAccount,'Account created successfully. Your username cannot be changed.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Sign-up failed:',e);const m=e?.message||'Could not create your account.';setText(ui.authMessage,/already registered|already exists|user already/i.test(m)||e?.code==='23505'?'That username is already taken. Choose another or log in.':m);}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
   ui.loginBtn?.addEventListener('click',async()=>{const name=(ui.authUsername?.value||'').trim(),password=ui.authPassword?.value||'';if(!validUsername(name)){setText(ui.authMessage,'Enter a valid username (3–20 letters, numbers, or underscores).');return;}if(!password){setText(ui.authMessage,'Enter your password.');return;}if(!client){setText(ui.authMessage,'Account service unavailable. Refresh and try again.');return;}ui.signupBtn.disabled=true;ui.loginBtn.disabled=true;setText(ui.authMessage,'Logging in...');try{const {data,error}=await client.auth.signInWithPassword({email:accountEmail(name),password});if(error)throw error;if(!data.user||data.user.is_anonymous)throw new Error('No permanent account was returned.');app.user=data.user;await refreshProgress();enterAccount(app.currentAccount,'You are now logged in.');if(ui.authPassword)ui.authPassword.value='';}catch(e){console.error('Login failed:',e);setText(ui.authMessage,'Incorrect username or password, or the account could not be reached.');}finally{ui.signupBtn.disabled=false;ui.loginBtn.disabled=false;}});
-  ui.continueBtn?.addEventListener('click',()=>{if(!app.currentAccount||!app.user||app.user.is_anonymous){showAuth('Please log in to continue.');return;}setText(ui.menuWelcome,`WELCOME ${app.currentAccount.toUpperCase()} • FIRST TO ${WIN}`);show(ui.home);});
+  ui.continueBtn?.addEventListener('click',()=>{if(!app.currentAccount||!app.user||app.user.is_anonymous){showAuth('Please log in to continue.');return;}setText(ui.menuWelcome,`WELCOME ${app.currentAccount.toUpperCase()} • LEVEL ${app.currentLevel || 1}`);show(ui.home);});
   ui.logoutBtn?.addEventListener('click',async()=>{if(app.room)await leaveParty();try{if(client){const {error}=await client.auth.signOut();if(error)throw error;}app.user=null;app.currentAccount=null;app.nickname='Player';if(ui.nickname){ui.nickname.value='';ui.nickname.readOnly=true;}showAuth('You have been logged out.');}catch(e){console.error('Logout failed:',e);setText(ui.accountMessage,'Logout failed. Please try again.');}});
   ui.accountBtn?.addEventListener('click',()=>{if(app.currentAccount)enterAccount(app.currentAccount,'Your account is active.');else showAuth();});
   ui.leaderboardBtn?.addEventListener('click',()=>{show(ui.leaderboard);refreshLeaderboard().catch(error=>setText(ui.leaderboardMessage,error.message));});
