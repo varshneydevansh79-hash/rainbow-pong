@@ -741,7 +741,7 @@
         const ready = !!app.readyByPlayer[p.player_id];
         const li = document.createElement('li');
         li.textContent =
-          (p.nickname || `Player ${i + 1}`) +
+          (p.nickname || ('Player ' + (i + 1))) + ' · LEVEL ' + (p.level || 1) +
           (p.player_id === app.user?.id ? ' (You)' : '') +
           (app.roomPlayers.length === 2 ? (ready ? ' — READY' : ' — NOT READY') : '');
         ui.playerList.appendChild(li);
@@ -2122,9 +2122,15 @@
       p => p.player_id !== app.user?.id
     );
 
-    setText(ui.p1Name, app.room ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1') : (app.playerCount === 2 ? 'P1' : (app.currentAccount || app.nickname || 'Player')));
-
-    setText(ui.p2Name, app.room ? 'P2: ' + (app.isHost ? rightPlayer?.nickname || 'Player 2' : app.nickname) : (app.playerCount === 2 ? 'P2' : 'CPU'));
+    const leftPlayer = app.roomPlayers.find(p => p.player_id === app.user?.id);
+    const leftLevel = leftPlayer?.level || app.currentLevel || 1;
+    const rightLevel = rightPlayer?.level || 1;
+    setText(ui.p1Name, app.room
+      ? 'P1: ' + (app.isHost ? app.nickname : rightPlayer?.nickname || 'Player 1') + ' · LVL ' + (app.isHost ? leftLevel : rightLevel)
+      : (app.playerCount === 2 ? 'P1' : (app.currentAccount || app.nickname || 'Player') + ' · LVL ' + (app.currentLevel || 1)));
+    setText(ui.p2Name, app.room
+      ? 'P2: ' + (app.isHost ? rightPlayer?.nickname || 'Player 2' : app.nickname) + ' · LVL ' + (app.isHost ? rightLevel : leftLevel)
+      : (app.playerCount === 2 ? 'P2' : 'CPU · ' + app.botDifficulty));
 
     if (ui.pauseBtn) ui.pauseBtn.disabled = !!(app.room && !app.isHost);
     startLoop();
