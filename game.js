@@ -14,6 +14,14 @@
   const BASE_SPEED = 6, PADDLE_SPEED = 7, AI_SPEED = 5.4;
   const WIN = 7, FPS = 60;
 
+  const BOT_DIFFICULTIES = {
+    BEGINNER:     { speed: 3.0, reaction: 30, error: 66, prediction: false },
+    NOVICE:       { speed: 3.8, reaction: 21, error: 42, prediction: false },
+    INTERMEDIATE: { speed: 4.8, reaction: 13, error: 23, prediction: true },
+    ADVANCED:     { speed: 5.7, reaction: 7,  error: 10, prediction: true },
+    ELITE:        { speed: 6.4, reaction: 3,  error: 2,  prediction: true }
+  };
+
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
     'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE'
@@ -41,6 +49,8 @@
     home: byId('home-screen'),
     lobby: byId('lobby-screen'),
     style: byId('style-screen'),
+    difficulty: byId('difficulty-screen'),
+    difficultyBackBtn: byId('difficulty-back-button'),
     game: byId('game-screen'),
     over: byId('gameover-screen'),
     pausePanel: byId('pause-panel'),
@@ -126,6 +136,7 @@
     isHost: false,
     roomPlayers: [],
     gameMode: 'CHAOS',
+    botDifficulty: 'INTERMEDIATE',
     playerCount: 1,
     running: false,
     game: null,
@@ -164,7 +175,7 @@
       if (ui.endParticles) ui.endParticles.replaceChildren();
       ui.over?.classList.remove('win', 'loss');
     }
-    [ui.auth, ui.account, ui.home, ui.lobby, ui.style, ui.game, ui.over].forEach(s => {
+    [ui.auth, ui.account, ui.home, ui.lobby, ui.difficulty, ui.style, ui.game, ui.over].forEach(s => {
       if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
@@ -841,6 +852,10 @@
     }
   }
 
+  function renderDifficulty() {
+    show(ui.difficulty);
+  }
+
   function renderStyle() {
     setText(ui.playerCountLabel, app.room ? '2 PLAYER ONLINE' : `${app.localPlayers} PLAYER${app.localPlayers === 1 ? '' : 'S'}`);
     show(ui.style);
@@ -893,6 +908,8 @@
       dodgeCoolR: 0,
       lifeBreaks: [],
       aiFlapCooldown: 0,
+      aiReactionTimer: 0,
+      aiTargetY: (H - PH) / 2,
 
       walls: [],
 
@@ -1068,11 +1085,15 @@
       g.leftV = clamp(g.leftV + .48, -20, 9.5);
       g.rightV = clamp(g.rightV + .48, -20, 9.5);
       if (app.playerCount === 1) {
+        const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
         g.aiFlapCooldown = Math.max(0, g.aiFlapCooldown - 1);
-        const incoming = g.balls.find(b => b.vx > 0) || g.balls[0];
-        if (incoming && g.rightY + g.paddleH / 2 > incoming.y + g.ballSize / 2 + 15 && g.aiFlapCooldown === 0) {
-          g.rightV = -8.2;
-          g.aiFlapCooldown = 11;
+        const incoming = g.balls.filter(b => b.vx > 0).sort((a, b) => b.x - a.x)[0];
+        if (incoming && g.aiFlapCooldown === 0) {
+          const needsFlap = g.rightY + g.paddleH / 2 > incoming.y + g.ballSize / 2 + (bot.error * .35);
+          if (needsFlap && Math.random() > (bot.error / 110)) {
+            g.rightV = -7.2 - bot.speed * .12;
+            g.aiFlapCooldown = bot.reaction;
+          }
         }
       }
 
@@ -1111,27 +1132,47 @@
         if (app.localInput.down) g.leftY -= direction * PADDLE_SPEED;
       }
 
+      const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
       const incoming = g.balls.filter(b => b.vx > 0);
-      const target = incoming.length ? incoming.reduce((a, b) => a.x > b.x ? a : b) : g.balls[0];
-      if (g.mode === 'DODGEBALL') {
-        const threats = g.balls.filter(b => b.vx > 0).map(b => b.y + g.ballSize / 2);
-        if (threats.length) {
-          const candidates = new Set([0, H - g.paddleH]);
-          threats.forEach(y => {
-            candidates.add(clamp(y - g.paddleH - g.ballSize, 0, H - g.paddleH));
-            candidates.add(clamp(y + g.ballSize, 0, H - g.paddleH));
-          });
-          const safeY = [...candidates].reduce((best, candidate) => {
-            const clearance = Math.min(...threats.map(y => Math.abs(candidate + g.paddleH / 2 - y)));
-            return !best || clearance > best.clearance ? { y: candidate, clearance } : best;
-          }, null).y;
-          if (g.rightY < safeY) g.rightY = Math.min(safeY, g.rightY + AI_SPEED);
-          else if (g.rightY > safeY) g.rightY = Math.max(safeY, g.rightY - AI_SPEED);
+      const target = incoming.length ? incoming.reduce((a, b) => a.x > b.x ? a : b) : null;
+      g.aiReactionTimer = Math.max(0, (g.aiReactionTimer || 0) - 1);
+
+      if (g.aiReactionTimer === 0) {
+        if (g.mode === 'DODGEBALL') {
+          const threats = incoming.map(b => b.y + g.ballSize / 2);
+          if (threats.length) {
+            const candidates = new Set([0, H - g.paddleH]);
+            threats.forEach(y => {
+              candidates.add(clamp(y - g.paddleH - g.ballSize, 0, H - g.paddleH));
+              candidates.add(clamp(y + g.ballSize, 0, H - g.paddleH));
+            });
+            const safeY = [...candidates].reduce((best, candidate) => {
+              const clearance = Math.min(...threats.map(y => Math.abs(candidate + g.paddleH / 2 - y)));
+              return !best || clearance > best.clearance ? { y: candidate, clearance } : best;
+            }, null).y;
+            g.aiTargetY = safeY + rand(-bot.error, bot.error);
+          }
+        } else if (target) {
+          let predictedY = target.y + g.ballSize / 2;
+          if (bot.prediction && target.vx > 0) {
+            const paddlePlane = W - 39 - g.ballSize;
+            const frames = Math.max(0, (paddlePlane - target.x) / Math.max(.1, target.vx));
+            const rawY = predictedY + target.vy * frames;
+            const span = H - g.ballSize;
+            const folded = ((rawY % (2 * span)) + 2 * span) % (2 * span);
+            predictedY = folded <= span ? folded : 2 * span - folded;
+          }
+          g.aiTargetY = predictedY - g.paddleH / 2 + rand(-bot.error, bot.error);
+        } else {
+          g.aiTargetY = H / 2 - g.paddleH / 2 + rand(-bot.error * .5, bot.error * .5);
         }
-      } else if (target) {
-        if (g.rightY + g.paddleH / 2 < target.y + g.ballSize / 2 - 8) g.rightY += AI_SPEED;
-        else if (g.rightY + g.paddleH / 2 > target.y + g.ballSize / 2 + 8) g.rightY -= AI_SPEED;
+        g.aiReactionTimer = bot.reaction;
       }
+
+      const targetY = clamp(g.aiTargetY ?? (H - g.paddleH) / 2, 0, H - g.paddleH);
+      const aiSpeed = bot.speed;
+      if (g.rightY < targetY - 3) g.rightY = Math.min(targetY, g.rightY + aiSpeed);
+      else if (g.rightY > targetY + 3) g.rightY = Math.max(targetY, g.rightY - aiSpeed);
     }
 
     g.leftY = clamp(g.leftY, 0, H - g.paddleH);
@@ -2066,8 +2107,17 @@
   ui.logoutBtn?.addEventListener('click',async()=>{if(app.room)await leaveParty();try{if(client){const {error}=await client.auth.signOut();if(error)throw error;}app.user=null;app.currentAccount=null;app.nickname='Player';if(ui.nickname){ui.nickname.value='';ui.nickname.readOnly=true;}showAuth('You have been logged out.');}catch(e){console.error('Logout failed:',e);setText(ui.accountMessage,'Logout failed. Please try again.');}});
   ui.accountBtn?.addEventListener('click',()=>{if(app.currentAccount)enterAccount(app.currentAccount,'Your account is active.');else showAuth();});
 
-  ui.onePlayerBtn?.addEventListener('click', () => { app.localPlayers = 1; renderStyle(); });
+  ui.onePlayerBtn?.addEventListener('click', () => { app.localPlayers = 1; renderDifficulty(); });
   ui.twoPlayerBtn?.addEventListener('click', () => { app.localPlayers = 2; renderStyle(); });
+  document.querySelectorAll('.difficulty-button').forEach(button => {
+    button.addEventListener('click', () => {
+      const selected = button.dataset.difficulty;
+      if (!BOT_DIFFICULTIES[selected]) return;
+      app.botDifficulty = selected;
+      renderStyle();
+    });
+  });
+  ui.difficultyBackBtn?.addEventListener('click', () => show(ui.home));
   ui.pauseBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { app.game.paused = true; ui.pausePanel.classList.remove('hidden'); } });
   ui.resumeBtn?.addEventListener('click', () => { if (app.game) app.game.paused = false; ui.pausePanel.classList.add('hidden'); });
   ui.restartBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { startMatch(app.gameMode); ui.pausePanel.classList.add('hidden'); } });
