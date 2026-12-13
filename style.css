@@ -984,3 +984,26 @@ input {
   letter-spacing: 1px;
   text-shadow: 0 0 12px rgba(255,77,157,.45);
 }
+
+
+/* Spotify music player — homepage only */
+.spotify-home-player {
+    width: min(430px, 100%);
+    margin: 22px auto 18px;
+    padding: 14px;
+    border: 1px solid rgba(0, 234, 255, .32);
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(138,43,255,.13), rgba(0,234,255,.06));
+    box-shadow: 0 0 18px rgba(0,234,255,.08);
+}
+.spotify-heading {
+    margin: 0 0 10px;
+    color: #00eaff;
+    font-size: 12px;
+    font-weight: 900;
+    letter-spacing: 2px;
+}
+.spotify-home-player iframe {
+    display: block;
+    max-width: 100%;
+}
