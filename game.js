@@ -638,6 +638,7 @@
         show(ui.over);
         setText(ui.overTitle, payload.title);
         const isWin = payload.forfeit ? payload.winnerId === app.user?.id : payload.scoreL >= WIN;
+        if (payload.forfeit) setText(ui.overTitle, isWin ? 'OPPONENT FORFEITED — YOU WIN!' : 'YOU FORFEITED — OPPONENT WINS!');
         const myXpDelta = payload.xpResult ? (app.user?.id === payload.xpResult.winner_id ? payload.xpResult.winner_delta : payload.xpResult.loser_delta) : undefined;
         const resultText = payload.forfeit ? (isWin ? 'OPPONENT FORFEITED — YOU WIN!' : 'YOU FORFEITED THE MATCH.') : (isWin ? 'Dominant performance on the left side!' : 'Clutch victory on the right side!');
         setText(ui.overSubtitle, resultText + (myXpDelta !== undefined ? ' · ' + (myXpDelta >= 0 ? '+' : '') + myXpDelta + ' XP' : ''));
