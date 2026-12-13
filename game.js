@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG'
   ];
 
   const $ = s => document.querySelector(s);
@@ -175,6 +175,7 @@
     'DODGEBALL': 'Dodge the green balls. Two hits concede a point.',
     'THE REVERSE': 'Controls are reversed: Up/W moves your paddle down, and Down/S moves it up.',
     'AIR HOCKEY': 'Move anywhere on your half with mouse/touch or WASD and arrow keys. First to 2 goals wins the point.',
+    'SHATTER PONG': 'Every paddle hit breaks off the shorter section. The longer section survives; a center hit cuts the paddle in half.',
   };
 
   function show(screen) {
@@ -1067,6 +1068,9 @@
       rightWing: 0,
 
       paddleH: PH,
+      leftPaddleH: PH,
+      rightPaddleH: PH,
+      shatterPieces: [],
       ballSize: BALL,
 
       balls: [],
@@ -1130,7 +1134,9 @@
     g.roundBaseSpeed = roundBallSpeed;
     g.speedRampMultiplier = 1;
 
-    g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
+    g.paddleH = g.mode === 'BIG BALLS' ? BALL : (g.mode === 'SHATTER PONG' ? Math.round(H * 0.90) : PH);
+    g.leftPaddleH = g.rightPaddleH = g.paddleH;
+    g.shatterPieces = [];
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
     if (g.mode === 'AIR HOCKEY') {
       g.airGoalsL = 0; g.airGoalsR = 0;
@@ -1362,8 +1368,16 @@
       }
     }
   }
+  function paddleHeight(side) {
+    const g = app.game;
+    if (!g) return PH;
+    return g.mode === 'SHATTER PONG' ? (side === 'left' ? g.leftPaddleH : g.rightPaddleH) : g.paddleH;
+  }
+
   function movePaddles() {
     const g = app.game;
+    const leftH = paddleHeight('left');
+    const rightH = paddleHeight('right');
     if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
 
     if (g.mode === 'FLAPPY BIRD') {
@@ -1387,11 +1401,11 @@
         }
       }
 
-      g.leftY = clamp(g.leftY + g.leftV, 0, H - g.paddleH);
-      g.rightY = clamp(g.rightY + g.rightV, 0, H - g.paddleH);
+      g.leftY = clamp(g.leftY + g.leftV, 0, H - leftH);
+      g.rightY = clamp(g.rightY + g.rightV, 0, H - rightH);
 
-      if (g.leftY === 0 || g.leftY === H - g.paddleH) g.leftV = 0;
-      if (g.rightY === 0 || g.rightY === H - g.paddleH) g.rightV = 0;
+      if (g.leftY === 0 || g.leftY === H - leftH) g.leftV = 0;
+      if (g.rightY === 0 || g.rightY === H - rightH) g.rightV = 0;
 
       return;
     }
@@ -1416,7 +1430,7 @@
       if (app.pressed.has('arrowdown')) g.rightY -= direction * PADDLE_SPEED;
     } else {
       if (app.mouseActive) {
-        g.leftY = app.mouseY - g.paddleH / 2;
+        g.leftY = app.mouseY - leftH / 2;
       } else {
         if (app.localInput.up) g.leftY += direction * PADDLE_SPEED;
         if (app.localInput.down) g.leftY -= direction * PADDLE_SPEED;
@@ -1431,13 +1445,13 @@
         if (g.mode === 'DODGEBALL') {
           const threats = incoming.map(b => b.y + g.ballSize / 2);
           if (threats.length) {
-            const candidates = new Set([0, H - g.paddleH]);
+            const candidates = new Set([0, H - rightH]);
             threats.forEach(y => {
-              candidates.add(clamp(y - g.paddleH - g.ballSize, 0, H - g.paddleH));
-              candidates.add(clamp(y + g.ballSize, 0, H - g.paddleH));
+              candidates.add(clamp(y - rightH - g.ballSize, 0, H - rightH));
+              candidates.add(clamp(y + g.ballSize, 0, H - rightH));
             });
             const safeY = [...candidates].reduce((best, candidate) => {
-              const clearance = Math.min(...threats.map(y => Math.abs(candidate + g.paddleH / 2 - y)));
+              const clearance = Math.min(...threats.map(y => Math.abs(candidate + rightH / 2 - y)));
               return !best || clearance > best.clearance ? { y: candidate, clearance } : best;
             }, null).y;
             g.aiTargetY = safeY + rand(-bot.error, bot.error);
@@ -1452,29 +1466,52 @@
             const folded = ((rawY % (2 * span)) + 2 * span) % (2 * span);
             predictedY = folded <= span ? folded : 2 * span - folded;
           }
-          g.aiTargetY = predictedY - g.paddleH / 2 + rand(-bot.error, bot.error);
+          g.aiTargetY = predictedY - rightH / 2 + rand(-bot.error, bot.error);
         } else {
-          g.aiTargetY = H / 2 - g.paddleH / 2 + rand(-bot.error * .5, bot.error * .5);
+          g.aiTargetY = H / 2 - rightH / 2 + rand(-bot.error * .5, bot.error * .5);
         }
         g.aiReactionTimer = bot.reaction;
       }
 
-      const targetY = clamp(g.aiTargetY ?? (H - g.paddleH) / 2, 0, H - g.paddleH);
+      const targetY = clamp(g.aiTargetY ?? (H - rightH) / 2, 0, H - rightH);
       const aiSpeed = bot.speed;
       if (g.rightY < targetY - 3) g.rightY = Math.min(targetY, g.rightY + aiSpeed);
       else if (g.rightY > targetY + 3) g.rightY = Math.max(targetY, g.rightY - aiSpeed);
     }
 
-    g.leftY = clamp(g.leftY, 0, H - g.paddleH);
-    g.rightY = clamp(g.rightY, 0, H - g.paddleH);
+    g.leftY = clamp(g.leftY, 0, H - leftH);
+    g.rightY = clamp(g.rightY, 0, H - rightH);
   }
 
-  function bounce(ball, y, dir) {
+  function shatterPaddle(side, impactCenterY) {
     const g = app.game;
-    const center = y + g.paddleH / 2;
+    const isLeft = side === 'LEFT';
+    const yKey = isLeft ? 'leftY' : 'rightY';
+    const hKey = isLeft ? 'leftPaddleH' : 'rightPaddleH';
+    const oldY = g[yKey];
+    const oldH = g[hKey];
+    const splitY = clamp(impactCenterY, oldY, oldY + oldH);
+    const topH = splitY - oldY;
+    const bottomH = oldY + oldH - splitY;
+    // The shorter side breaks away. On an exact tie, the lower half falls off.
+    const keepTop = topH >= bottomH;
+    const keptH = Math.max(1, keepTop ? topH : bottomH);
+    const brokenY = keepTop ? splitY : oldY;
+    const brokenH = Math.max(1, keepTop ? bottomH : topH);
+    g.shatterPieces ||= [];
+    g.shatterPieces.push({ side, y: brokenY, h: brokenH, age: 0, vx: isLeft ? -1.4 : 1.4, vy: 1.2 });
+    g[yKey] = keepTop ? oldY : splitY;
+    g[hKey] = keptH;
+    g[yKey] = clamp(g[yKey], 0, H - keptH);
+  }
+
+  function bounce(ball, y, dir, side) {
+    const g = app.game;
+    const h = paddleHeight(side);
+    const center = y + h / 2;
 
     const hit = clamp(
-      (ball.y + g.ballSize / 2 - center) / (g.paddleH / 2),
+      (ball.y + g.ballSize / 2 - center) / (h / 2),
       -1,
       1
     );
@@ -1754,7 +1791,8 @@
         const impactY = oldY + (b.y - oldY) * t;
         if (impactY + g.ballSize >= g.leftY && impactY <= g.leftY + g.paddleH) {
           b.y = impactY;
-          bounce(b, g.leftY, 1);
+          if (g.mode === 'SHATTER PONG') shatterPaddle('LEFT', impactY + g.ballSize / 2);
+          bounce(b, g.leftY, 1, 'left');
           b.x = leftPlane + 1;
           b.lastHitter = 'LEFT';
         }
@@ -1765,7 +1803,8 @@
         const impactY = oldY + (b.y - oldY) * t;
         if (impactY + g.ballSize >= g.rightY && impactY <= g.rightY + g.paddleH) {
           b.y = impactY;
-          bounce(b, g.rightY, -1);
+          if (g.mode === 'SHATTER PONG') shatterPaddle('RIGHT', impactY + g.ballSize / 2);
+          bounce(b, g.rightY, -1, 'right');
           b.x = rightPlane - 1;
           b.lastHitter = 'RIGHT';
         }
@@ -1840,6 +1879,10 @@
     if (g.lifeBreaks?.length) {
       g.lifeBreaks.forEach(effect => { effect.age++; });
       g.lifeBreaks = g.lifeBreaks.filter(effect => effect.age < 30);
+    }
+    if (g.shatterPieces?.length) {
+      g.shatterPieces.forEach(piece => { piece.age++; piece.x = (piece.x || 0) + piece.vx; piece.y += piece.vy; piece.vy += 0.22; });
+      g.shatterPieces = g.shatterPieces.filter(piece => piece.age < 45 && piece.y < H + 30);
     }
 
     if (g.mode === 'INVISIBLE WALL') {
@@ -2132,8 +2175,20 @@
       drawFlappyWings(25, g.leftY, g.paddleH, 'left', g.leftWing, 0);
       drawFlappyWings(W - 25 - PW, g.rightY, g.paddleH, 'right', g.rightWing, .66);
     }
-    drawPaddle(25, g.leftY, g.paddleH, 0);
-    drawPaddle(W - 25 - PW, g.rightY, g.paddleH, .66);
+    drawPaddle(25, g.leftY, paddleHeight('left'), 0);
+    drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66);
+    (g.shatterPieces || []).forEach(piece => {
+      const progress = piece.age / 45;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - progress);
+      ctx.translate(piece.side === 'LEFT' ? 25 + PW / 2 : W - 25 - PW / 2, piece.y + piece.h / 2);
+      ctx.rotate((piece.side === 'LEFT' ? -1 : 1) * progress * 0.7);
+      ctx.fillStyle = rainbow(piece.side === 'LEFT' ? 0 : .66);
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.fillRect(-PW / 2, -piece.h / 2, PW, piece.h);
+      ctx.restore();
+    });
 
     g.balls.forEach((b, i) => {
       ctx.save();
@@ -2196,6 +2251,9 @@
       rightWing: g.rightWing,
 
       paddleH: g.paddleH,
+      leftPaddleH: g.leftPaddleH,
+      rightPaddleH: g.rightPaddleH,
+      shatterPieces: (g.shatterPieces || []).map(piece => ({ ...piece })),
       ballSize: g.ballSize,
 
       balls: g.balls.map(b => ({
