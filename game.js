@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE'
   ];
 
   const $ = s => document.querySelector(s);
@@ -176,6 +176,7 @@
     'THE REVERSE': 'Controls are reversed: Up/W moves your paddle down, and Down/S moves it up.',
     'AIR HOCKEY': 'Move anywhere on your half with mouse/touch or WASD and arrow keys. First to 2 goals wins the point.',
     'SHATTER PONG': 'Every paddle hit breaks off the shorter section. The longer section survives; a center hit cuts the paddle in half.',
+    'CIRCULAR MODE': 'Curved paddles orbit the circular arena. W/S or Up/Down move clockwise/counterclockwise. Only paddles bounce the ball.',
   };
 
 
@@ -1055,6 +1056,10 @@
 
       leftY: (H - PH) / 2,
       rightY: (H - PH) / 2,
+      leftAngle: Math.PI,
+      rightAngle: 0,
+      leftAngularVelocity: 0,
+      rightAngularVelocity: 0,
       strikers: { left: { x: 105, y: H/2, vx: 0, vy: 0 }, right: { x: W-105, y: H/2, vx: 0, vy: 0 } },
       airGoalsL: 0,
       airGoalsR: 0,
@@ -1145,6 +1150,9 @@
     }
 
     g.leftY = g.rightY = (H - g.paddleH) / 2;
+    g.leftAngle = Math.PI;
+    g.rightAngle = 0;
+    g.leftAngularVelocity = g.rightAngularVelocity = 0;
     g.leftV = g.rightV = 0;
     g.leftFlap = g.rightFlap = false;
     g.leftWing = g.rightWing = 0;
@@ -1203,12 +1211,12 @@
       if (g.mode === 'DONT HIT JUICE') ox = direction * 75;
 
       const angle = rand(-.45, .45);
-
+      const launchAngle = g.mode === 'CIRCULAR MODE' ? rand(-.38, .38) : angle;
       g.balls.push({
-        x: W / 2 - g.ballSize / 2 + ox,
-        y: H / 2 - g.ballSize / 2 + oy,
-        vx: dir * roundBallSpeed * Math.cos(angle),
-        vy: roundBallSpeed * Math.sin(angle),
+        x: W / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : ox),
+        y: H / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : oy),
+        vx: dir * roundBallSpeed * Math.cos(launchAngle),
+        vy: roundBallSpeed * Math.sin(launchAngle),
         speed: roundBallSpeed,
         lastHitter: null,
         boostInside: [],
@@ -1378,6 +1386,7 @@
 
   function movePaddles() {
     const g = app.game;
+    if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
     const leftH = paddleHeight('left');
     const rightH = paddleHeight('right');
     if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
@@ -1483,6 +1492,87 @@
 
     g.leftY = clamp(g.leftY, 0, H - leftH);
     g.rightY = clamp(g.rightY, 0, H - rightH);
+  }
+
+  const CIRCLE_CX = W / 2, CIRCLE_CY = H / 2, CIRCLE_R = 218;
+  const CIRCULAR_PADDLE_HALF_ANGLE = (PH / H) * Math.PI / 2;
+  const CIRCULAR_PADDLE_THICKNESS = 13;
+  const wrapAngle = angle => {
+    while (angle > Math.PI) angle -= Math.PI * 2;
+    while (angle < -Math.PI) angle += Math.PI * 2;
+    return angle;
+  };
+  function circularAngleClamp(angle, side) {
+    const half = CIRCULAR_PADDLE_HALF_ANGLE;
+    return side === 'left'
+      ? clamp(angle, Math.PI / 2 + half, Math.PI * 1.5 - half)
+      : clamp(angle, -Math.PI / 2 + half, Math.PI / 2 - half);
+  }
+  function moveCircularPaddles() {
+    const g = app.game, speed = PADDLE_SPEED / CIRCLE_R;
+    let leftMove = 0, rightMove = 0;
+    if (app.isHost && app.room) {
+      leftMove = (app.localInput.down ? 1 : 0) - (app.localInput.up ? 1 : 0);
+      rightMove = (app.remoteInput.down ? 1 : 0) - (app.remoteInput.up ? 1 : 0);
+    } else if (app.room && !app.isHost) {
+      rightMove = (app.localInput.down ? 1 : 0) - (app.localInput.up ? 1 : 0);
+    } else if (app.playerCount === 2) {
+      leftMove = (app.pressed.has('s') ? 1 : 0) - (app.pressed.has('w') ? 1 : 0);
+      rightMove = (app.pressed.has('arrowdown') ? 1 : 0) - (app.pressed.has('arrowup') ? 1 : 0);
+    } else {
+      leftMove = (app.localInput.down ? 1 : 0) - (app.localInput.up ? 1 : 0);
+      if (app.mouseActive) {
+        const target = Math.atan2(app.mouseY - CIRCLE_CY, app.mouseX - CIRCLE_CX);
+        const delta = wrapAngle(circularAngleClamp(target, 'left') - g.leftAngle);
+        leftMove = Math.abs(delta) < .035 ? 0 : Math.sign(delta);
+      }
+      const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
+      const incoming = g.balls.filter(b => b.vx > 0).sort((a, b) => b.x - a.x)[0];
+      let targetAngle = 0;
+      if (incoming) targetAngle = Math.atan2(incoming.y + g.ballSize / 2 - CIRCLE_CY, incoming.x + g.ballSize / 2 - CIRCLE_CX);
+      const delta = wrapAngle(circularAngleClamp(targetAngle, 'right') - g.rightAngle);
+      rightMove = Math.abs(delta) < .025 ? 0 : Math.sign(delta) * Math.min(1, bot.speed / PADDLE_SPEED);
+    }
+    g.leftAngularVelocity = leftMove * speed;
+    g.rightAngularVelocity = rightMove * speed;
+    g.leftAngle = circularAngleClamp(g.leftAngle + g.leftAngularVelocity, 'left');
+    g.rightAngle = circularAngleClamp(g.rightAngle + g.rightAngularVelocity, 'right');
+  }
+
+  function updateCircularBalls() {
+    const g = app.game, boundary = CIRCLE_R - g.ballSize / 2;
+    for (const b of [...g.balls]) {
+      const oldX = b.x + g.ballSize / 2, oldY = b.y + g.ballSize / 2;
+      b.x += b.vx; b.y += b.vy;
+      const x = b.x + g.ballSize / 2, y = b.y + g.ballSize / 2;
+      const dx = x - CIRCLE_CX, dy = y - CIRCLE_CY;
+      const distance = Math.hypot(dx, dy);
+      const oldDistance = Math.hypot(oldX - CIRCLE_CX, oldY - CIRCLE_CY);
+      if (distance < boundary || distance <= oldDistance) continue;
+      const angle = Math.atan2(dy, dx);
+      const side = Math.cos(angle) < 0 ? 'left' : 'right';
+      const paddleAngle = side === 'left' ? g.leftAngle : g.rightAngle;
+      const halfSpan = CIRCULAR_PADDLE_HALF_ANGLE + Math.asin(Math.min(.99, (g.ballSize / 2) / CIRCLE_R));
+      if (Math.abs(wrapAngle(angle - paddleAngle)) <= halfSpan) {
+        const nx = dx / distance, ny = dy / distance;
+        const normalSpeed = b.vx * nx + b.vy * ny;
+        if (normalSpeed > 0) {
+          b.vx -= 2 * normalSpeed * nx;
+          b.vy -= 2 * normalSpeed * ny;
+          const omega = side === 'left' ? g.leftAngularVelocity : g.rightAngularVelocity;
+          b.vx += -ny * omega * CIRCLE_R * .16;
+          b.vy += nx * omega * CIRCLE_R * .16;
+          const speed = Math.hypot(b.vx, b.vy), target = b.speed || g.roundBaseSpeed || BASE_SPEED;
+          b.vx *= target / speed; b.vy *= target / speed;
+          b.x = CIRCLE_CX + nx * (boundary - 1) - g.ballSize / 2;
+          b.y = CIRCLE_CY + ny * (boundary - 1) - g.ballSize / 2;
+          b.lastHitter = side === 'left' ? 'LEFT' : 'RIGHT';
+        }
+      } else {
+        point(side === 'left' ? 1 : -1);
+        return;
+      }
+    }
   }
 
   function shatterPaddle(side, impactCenterY) {
@@ -1631,6 +1721,7 @@
 
   function updateBalls() {
     const g = app.game;
+    if (g.mode === 'CIRCULAR MODE') { updateCircularBalls(); return; }
 
     for (const b of [...g.balls]) {
       const oldX = b.x;
@@ -2141,6 +2232,37 @@
     ctx.font='bold 28px Arial';ctx.fillText(g.airGoalsL||0,W/4,59);ctx.fillText(g.airGoalsR||0,W*3/4,59);
     if(g.countdown>0){ctx.fillStyle='#15394a';ctx.font='bold 42px Arial';ctx.fillText(Math.ceil(g.countdown/FPS),mid,H/2+15);}ctx.restore();
   }
+  function drawCircularMode() {
+    const g = app.game, cx = CIRCLE_CX, cy = CIRCLE_CY, r = CIRCLE_R;
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#15151f'; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(150,180,220,.7)'; ctx.stroke();
+    // Visible center line, running through the full vertical diameter.
+    ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+    ctx.setLineDash([10, 10]); ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(210,220,255,.55)'; ctx.stroke(); ctx.setLineDash([]);
+    const drawCurvedPaddle = (angle, offset) => {
+      const half = CIRCULAR_PADDLE_HALF_ANGLE;
+      const outer = r + CIRCULAR_PADDLE_THICKNESS / 2;
+      const inner = r - CIRCULAR_PADDLE_THICKNESS / 2;
+      ctx.beginPath(); ctx.arc(cx, cy, outer, angle - half, angle + half);
+      ctx.arc(cx, cy, inner, angle + half, angle - half, true); ctx.closePath();
+      ctx.fillStyle = rainbow(offset); ctx.shadowBlur = 18; ctx.shadowColor = ctx.fillStyle; ctx.fill();
+      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+    };
+    drawCurvedPaddle(g.leftAngle, 0); drawCurvedPaddle(g.rightAngle, .66);
+    g.balls.forEach((b, i) => {
+      ctx.beginPath(); ctx.arc(b.x + g.ballSize / 2, b.y + g.ballSize / 2, g.ballSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = rainbow(.33 + i * .12); ctx.shadowBlur = 12; ctx.shadowColor = ctx.fillStyle; ctx.fill(); ctx.shadowBlur = 0;
+    });
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 13px Arial';
+    ctx.fillText('P1', cx - r * .55, cy + 5); ctx.fillText('P2', cx + r * .55, cy + 5);
+    if (g.countdown > 0) { ctx.font = 'bold 48px Arial'; ctx.fillStyle = 'white'; ctx.fillText(Math.ceil(g.countdown / FPS), cx, cy + 16); }
+    if (g.paused) { ctx.fillStyle = '#0009'; ctx.fillRect(0, 0, W, H); ctx.font = 'bold 44px Arial'; ctx.fillStyle = 'white'; ctx.fillText('PAUSED', cx, cy); }
+    ctx.restore();
+  }
+
   function draw() {
     const g = app.game;
     if (!g) return;
@@ -2148,6 +2270,7 @@
     ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
     if(g.mode==='AIR HOCKEY'){drawAirHockeyTable();return;}
+    if(g.mode==='CIRCULAR MODE'){drawCircularMode();return;}
 
     ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 3;
@@ -2291,6 +2414,10 @@
 
       leftY: g.leftY,
       rightY: g.rightY,
+      leftAngle: g.leftAngle,
+      rightAngle: g.rightAngle,
+      leftAngularVelocity: g.leftAngularVelocity,
+      rightAngularVelocity: g.rightAngularVelocity,
       strikers: g.strikers,
       airGoalsL: g.airGoalsL,
       airGoalsR: g.airGoalsR,
