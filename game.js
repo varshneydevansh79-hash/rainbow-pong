@@ -1691,9 +1691,6 @@
           b.vx = -Math.abs(b.vx);
         }
 
-        if (g.dodgeCoolL > 0) g.dodgeCoolL--;
-        if (g.dodgeCoolR > 0) g.dodgeCoolR--;
-
         const leftPlane = 39;
         const rightPlane = W - 39 - g.ballSize;
         const crossedLeft = b.vx < 0 && oldX >= leftPlane && b.x <= leftPlane;
@@ -1874,6 +1871,11 @@
           });
           g.speedRampMultiplier = nextMultiplier;
         }
+      }
+
+      if (g.mode === 'DODGEBALL') {
+        if (g.dodgeCoolL > 0) g.dodgeCoolL--;
+        if (g.dodgeCoolR > 0) g.dodgeCoolR--;
       }
 
       if (g.mode === 'MULTI-BALL' && g.modeElapsedFrames >= g.nextMultiSpawnFrame) {
