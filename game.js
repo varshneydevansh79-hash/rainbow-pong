@@ -1511,7 +1511,8 @@
     const paceMultiplier = g.mode === 'SPEED BALL'
       ? 1
       : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
-    ball.speed = BASE_SPEED * paceMultiplier;
+    const liveRamp = g.mode === 'SPEED BALL' ? 1 : (g.speedRampMultiplier || 1);
+    ball.speed = BASE_SPEED * paceMultiplier * liveRamp;
     ball.vx = dir * ball.speed * Math.cos(angle);
     ball.vy = ball.speed * Math.sin(angle);
     ball.lastHitter = null;
