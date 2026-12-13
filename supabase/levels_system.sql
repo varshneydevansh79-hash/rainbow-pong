@@ -123,7 +123,11 @@ begin
     'loser_xp', v_new_loser_xp,
     'winner_level', public.rainbow_pong_level_for_xp(v_new_winner_xp),
     'loser_level', public.rainbow_pong_level_for_xp(v_new_loser_xp),
-    'xp_change', v_delta
+    'winner_id', p_winner_id,
+    'loser_id', p_loser_id,
+    'winner_delta', v_delta,
+    'loser_delta', v_new_loser_xp - v_loser_xp,
+    'xp_change', case when auth.uid() = p_winner_id then v_delta else v_new_loser_xp - v_loser_xp end
   );
 exception
   when unique_violation then
