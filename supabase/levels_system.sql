@@ -1,4 +1,6 @@
 -- Rainbow Pong Levels / XP system
+-- The room match_id is shared with both online clients so a result is settled once.
+alter table public.rooms add column if not exists match_id uuid;
 -- Apply this entire file once in Supabase SQL Editor.
 -- XP is stored as lifetime total_xp; level is derived from the quadratic thresholds.
 
@@ -218,3 +220,23 @@ grant execute on function public.rainbow_pong_level_for_xp(bigint) to anon, auth
 grant execute on function public.rainbow_pong_settle_pvp(uuid, uuid, uuid) to authenticated;
 grant execute on function public.rainbow_pong_settle_bot(uuid, boolean, text) to authenticated;
 grant execute on function public.rainbow_pong_top_levels() to anon, authenticated;
+
+-- A signed-in player can see their global rank even when outside the top ten.
+create or replace function public.rainbow_pong_my_level_rank()
+returns bigint
+language sql
+security definer
+set search_path = public
+as $$
+  select count(*) + 1
+  from public.profiles p
+  where (public.rainbow_pong_level_for_xp(p.total_xp),
+         p.total_xp,
+         p.username) >
+        (select public.rainbow_pong_level_for_xp(me.total_xp),
+                me.total_xp,
+                me.username
+         from public.profiles me
+         where me.id = auth.uid());
+$$;
+grant execute on function public.rainbow_pong_my_level_rank() to authenticated;
