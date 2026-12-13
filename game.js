@@ -894,8 +894,7 @@
       lifeBreaks: [],
       aiFlapCooldown: 0,
 
-      wallY1: 0,
-      wallY2: 0,
+      walls: [],
 
       countdown: 3 * FPS,
       paused: false,
@@ -956,9 +955,17 @@
     }
 
     if (g.mode === 'INVISIBLE WALL') {
-      const len = rand(.15, .20) * H;
-      g.wallY1 = rand(70, H - 25 - len);
-      g.wallY2 = g.wallY1 + len;
+      // Two equal-sized barriers travel continuously in separate vertical lanes.
+      const wallH = Math.round(H * 0.16);
+      const laneGap = 12;
+      const topMin = 35;
+      const topMax = H / 2 - laneGap - wallH;
+      const bottomMin = H / 2 + laneGap;
+      const bottomMax = H - 35 - wallH;
+      g.walls = [
+        { x: W / 2 - 11, y: rand(topMin, topMax), w: 22, h: wallH, vy: 1.8, minY: topMin, maxY: topMax, reveal: 0 },
+        { x: W / 2 - 11, y: rand(bottomMin, bottomMax), w: 22, h: wallH, vy: -1.8, minY: bottomMin, maxY: bottomMax, reveal: 0 }
+      ];
     }
 
     if (g.mode === 'SPEED BALL') g.boosts = makeZones(2);
@@ -1270,16 +1277,19 @@
 
 
       if (g.mode === 'INVISIBLE WALL') {
-        const mid = W / 2;
-        const cy = b.y + g.ballSize / 2;
+        for (const wall of g.walls || []) {
+          const crossed =
+            (oldX + g.ballSize <= wall.x && b.x + g.ballSize >= wall.x) ||
+            (b.x >= wall.x + wall.w && oldX <= wall.x + wall.w);
+          const overlapsY =
+            b.y + g.ballSize >= wall.y && b.y <= wall.y + wall.h;
 
-        const crossed =
-          (oldX + g.ballSize <= mid && b.x + g.ballSize >= mid) ||
-          (b.x <= mid && oldX >= mid);
-
-        if (crossed && cy >= g.wallY1 && cy <= g.wallY2) {
-          b.vx *= -1;
-          b.x = b.vx < 0 ? mid - g.ballSize - 1 : mid + 1;
+          if (crossed && overlapsY) {
+            b.vx *= -1;
+            b.x = b.vx < 0 ? wall.x - g.ballSize - 1 : wall.x + wall.w + 1;
+            wall.reveal = 90; // Show the outline for 1.5 seconds after impact.
+            break;
+          }
         }
       }
 
@@ -1472,6 +1482,17 @@
       g.lifeBreaks = g.lifeBreaks.filter(effect => effect.age < 30);
     }
 
+    if (g.mode === 'INVISIBLE WALL') {
+      (g.walls || []).forEach(wall => {
+        wall.y += wall.vy;
+        if (wall.y <= wall.minY || wall.y >= wall.maxY) {
+          wall.y = clamp(wall.y, wall.minY, wall.maxY);
+          wall.vy *= -1;
+        }
+        if (wall.reveal > 0) wall.reveal--;
+      });
+    }
+
     if (g.countdown > 0) {
       g.countdown--;
     } else {
@@ -1614,6 +1635,20 @@
       });
     }
 
+    if (g.mode === 'INVISIBLE WALL') {
+      // Invisible during normal play; reveal only the wall that was just hit.
+      (g.walls || []).forEach(wall => {
+        if (wall.reveal <= 0) return;
+        const alpha = Math.min(0.28, (wall.reveal / 90) * 0.28);
+        ctx.save();
+        ctx.strokeStyle = `rgba(190,220,255,${alpha})`;
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(wall.x, wall.y, wall.w, wall.h);
+        ctx.restore();
+      });
+    }
+
     if (g.mode === 'DONT HIT JUICE') {
       const jx = W / 2, jy = g.juiceY;
       ctx.save();
@@ -1729,8 +1764,7 @@
       paused: g.paused,
       over: g.over,
 
-      wallY1: g.wallY1,
-      wallY2: g.wallY2,
+      walls: (g.walls || []).map(wall => ({ ...wall })),
 
       boosts: g.boosts.map(z => ({ ...z })),
     };
