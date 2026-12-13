@@ -2180,7 +2180,7 @@
   function startMatch(style, matchId) {
     stopLoop();
     clearDisconnectTimers();
-    app.matchId = matchId || crypto.randomUUID();
+    app.matchId = matchId || ((app.room && app.isHost && app.matchId) ? app.matchId : crypto.randomUUID());
 
     app.gameMode = style;
     app.playerCount = app.room ? 2 : (app.localPlayers || 1);
