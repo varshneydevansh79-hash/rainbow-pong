@@ -1423,17 +1423,17 @@
       setText(ui.overScore, `Final Score: ${g.scoreL} - ${g.scoreR}`);
       startEndParticles(isWin);
 
-      if (app.isHost && app.room) {
-        app.roomChannel?.send({
-          type: 'broadcast',
-          event: 'match-over',
-          payload: {
-            scoreL: g.scoreL,
-            scoreR: g.scoreR,
-            title
-          }
-        });
-      }
+      const winnerSide = g.scoreL >= WIN ? 'left' : 'right';
+      settleCompletedMatch(winnerSide).then(xpResult => {
+        if (xpResult && xpResult.xp_change !== undefined) {
+          setText(ui.overSubtitle, subtitle + ' · ' + (xpResult.xp_change >= 0 ? '+' : '') + xpResult.xp_change + ' XP');
+        }
+        if (app.isHost && app.room) app.roomChannel?.send({ type: 'broadcast', event: 'match-over', payload: { scoreL: g.scoreL, scoreR: g.scoreR, title, xpResult } });
+      }).catch(error => {
+        console.error('XP settlement failed:', error);
+        setText(ui.overSubtitle, subtitle + ' · XP could not be saved.');
+        if (app.isHost && app.room) app.roomChannel?.send({ type: 'broadcast', event: 'match-over', payload: { scoreL: g.scoreL, scoreR: g.scoreR, title, xpError: true } });
+      });
 
       return;
     }
