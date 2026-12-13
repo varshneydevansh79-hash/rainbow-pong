@@ -1134,7 +1134,7 @@
     g.roundBaseSpeed = roundBallSpeed;
     g.speedRampMultiplier = 1;
 
-    g.paddleH = g.mode === 'BIG BALLS' ? BALL : (g.mode === 'SHATTER PONG' ? Math.round(H * 0.90) : PH);
+    g.paddleH = g.mode === 'BIG BALLS' ? BALL : (g.mode === 'SHATTER PONG' ? Math.round(H * 0.85) : PH);
     g.leftPaddleH = g.rightPaddleH = g.paddleH;
     g.shatterPieces = [];
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
@@ -1612,7 +1612,12 @@
         if (app.isHost && app.room) app.roomChannel?.send({ type: 'broadcast', event: 'match-over', payload: { scoreL: g.scoreL, scoreR: g.scoreR, title, xpResult } });
       }).catch(error => {
         console.error('XP settlement failed:', error);
-        setText(ui.overSubtitle, subtitle + ' · XP could not be saved.');
+        const detail = error?.message || error?.details || String(error || 'Unknown Supabase error');
+        const migrationMissing = /rainbow_pong_settle_(bot|pvp)|function .*does not exist|could not find the function|total_xp|xp_match_results/i.test(detail);
+        const xpMessage = migrationMissing
+          ? 'XP could not be saved: the Levels SQL migration may be missing or incomplete. Apply supabase/levels_system.sql in Supabase SQL Editor. (' + detail + ')'
+          : 'XP could not be saved: ' + detail;
+        setText(ui.overSubtitle, subtitle + ' · ' + xpMessage);
         if (app.isHost && app.room) app.roomChannel?.send({ type: 'broadcast', event: 'match-over', payload: { scoreL: g.scoreL, scoreR: g.scoreR, title, xpError: true } });
       });
 
@@ -1904,7 +1909,7 @@
       // Hidden active-play timers: paused and countdown frames do not count.
       if (g.mode !== 'SPEED BALL') {
         const rampStep = Math.min(50, Math.floor(g.modeElapsedFrames / (5 * FPS)));
-        const nextMultiplier = 1 + rampStep * 0.01;
+        const nextMultiplier = 1 + rampStep * 0.04;
         if (nextMultiplier > g.speedRampMultiplier) {
           const ratio = nextMultiplier / g.speedRampMultiplier;
           g.balls.forEach(ball => {
