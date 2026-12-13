@@ -1167,7 +1167,10 @@
     const g = app.game;
     const angle = rand(-.45, .45);
 
-    ball.x = W / 2 - g.ballSize / 2;
+    // Keep the ball clear of Juice at center court. In this mode only,
+    // respawn on the side it is moving toward, matching the opening spawn.
+    const spawnOffsetX = g.mode === 'DONT HIT JUICE' ? dir * 75 : 0;
+    ball.x = W / 2 - g.ballSize / 2 + spawnOffsetX;
     ball.y = H / 2 - g.ballSize / 2 + choice([-45, 45]);
 
     const paceMultiplier = g.mode === 'SPEED BALL'
