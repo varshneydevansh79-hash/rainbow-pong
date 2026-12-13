@@ -161,7 +161,7 @@
     matchStarted: false,
     readyByPlayer: {},
     rosterIds: [], totalXp: 0, currentLevel: 1, matchId: null,
-    disconnectTimer: null, disconnectInterval: null, disconnectOpponentId: null, matchOpponentId: null
+    disconnectTimer: null, disconnectInterval: null, disconnectOpponentId: null, matchOpponentId: null, wasDisconnected: false
   };
 
   const hints = {
@@ -675,6 +675,12 @@
       console.log('Room Realtime status:', status);
 
       if (status === 'SUBSCRIBED') {
+        if (app.wasDisconnected && app.matchStarted && ui.disconnectNotice) {
+          app.wasDisconnected = false;
+          ui.disconnectNotice.textContent = 'RECONNECTED — MATCH RESUMING';
+          ui.disconnectNotice.classList.remove('hidden');
+          setTimeout(() => ui.disconnectNotice?.classList.add('hidden'), 2500);
+        }
         channel.track({ playerId: app.user.id, username: app.currentAccount, onlineAt: new Date().toISOString() }).catch(console.warn);
         const playerId = app.user?.id;
         if (playerId) {
@@ -693,6 +699,13 @@
 
       if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         console.error('Room Realtime connection problem:', status);
+        if (app.matchStarted) {
+          app.wasDisconnected = true;
+          if (ui.disconnectNotice) {
+            ui.disconnectNotice.textContent = 'YOUR CONNECTION DROPPED — RECONNECT WITHIN 10 SECONDS';
+            ui.disconnectNotice.classList.remove('hidden');
+          }
+        }
       }
     });
   }
@@ -1479,6 +1492,7 @@
     if (g.scoreL >= WIN || g.scoreR >= WIN) {
       g.over = true;
       app.matchStarted = false;
+      clearDisconnectTimers();
       stopLoop();
 
       const title = g.scoreL >= WIN
