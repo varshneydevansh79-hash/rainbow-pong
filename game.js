@@ -700,7 +700,7 @@
     if (ids.length) {
       const { data: profileRows, error: profileError } = await client
         .from('profiles')
-        .select('id,username')
+        .select('id,username,total_xp')
         .in('id', ids);
 
       if (profileError) {
@@ -718,7 +718,8 @@
           : (
               profiles.find(row => row.id === p.player_id)?.username ||
               `Player ${i + 1}`
-            )
+            ),
+      level: levelForXp(Number(profiles.find(row => row.id === p.player_id)?.total_xp || 0))
     }));
 
     if (!app.matchStarted && (!app.game || app.game.over)) renderLobby();
