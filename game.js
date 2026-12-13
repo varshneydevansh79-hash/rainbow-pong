@@ -161,7 +161,7 @@
     matchStarted: false,
     readyByPlayer: {},
     rosterIds: [], totalXp: 0, currentLevel: 1, matchId: null,
-    disconnectTimer: null, disconnectInterval: null, disconnectOpponentId: null
+    disconnectTimer: null, disconnectInterval: null, disconnectOpponentId: null, matchOpponentId: null
   };
 
   const hints = {
@@ -260,7 +260,7 @@
 
   function handlePresenceSync() {
     if (!app.room || !app.matchStarted || !app.roomChannel || !app.user) return;
-    const opponent = app.roomPlayers.find(p => p.player_id !== app.user.id);
+    const opponent = app.roomPlayers.find(p => p.player_id === app.matchOpponentId) || app.roomPlayers.find(p => p.player_id !== app.user.id) || (app.matchOpponentId ? { player_id: app.matchOpponentId } : null);
     if (!opponent) return;
     const state = app.roomChannel.presenceState();
     const isOnline = Object.values(state).flat().some(item => item.playerId === opponent.player_id);
@@ -2182,6 +2182,7 @@
     stopLoop();
     clearDisconnectTimers();
     app.matchId = matchId || ((app.room && app.isHost && app.matchId) ? app.matchId : crypto.randomUUID());
+    app.matchOpponentId = app.room ? (app.roomPlayers.find(p => p.player_id !== app.user?.id)?.player_id || app.matchOpponentId) : null;
 
     app.gameMode = style;
     app.playerCount = app.room ? 2 : (app.localPlayers || 1);
