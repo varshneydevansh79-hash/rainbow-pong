@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY'
   ];
 
   const $ = s => document.querySelector(s);
@@ -145,11 +145,12 @@
     hue: 0,
 
     pressed: new Set(),
+    mouseX: W / 2,
     mouseY: H / 2,
     mouseActive: false,
 
-    localInput: { up: false, down: false },
-    remoteInput: { up: false, down: false },
+    localInput: { up: false, down: false, left: false, right: false },
+    remoteInput: { up: false, down: false, left: false, right: false },
 
     lastSync: 0,
     pending: false,
@@ -168,6 +169,7 @@
     'MULTI-BALL': 'Two balls are live. Lose both hearts to concede a point.',
     'DODGEBALL': 'Dodge the green balls. Two hits concede a point.',
     'THE REVERSE': 'Controls are reversed: Up/W moves your paddle down, and Down/S moves it up.',
+    'AIR HOCKEY': 'Move anywhere on your half with mouse/touch or WASD and arrow keys. First to 2 goals wins the point.',
   };
 
   function show(screen) {
@@ -459,7 +461,9 @@
       ) {
         app.remoteInput = {
           up: !!payload?.input?.up,
-          down: !!payload?.input?.down
+          down: !!payload?.input?.down,
+          left: !!payload?.input?.left,
+          right: !!payload?.input?.right
         };
       }
     });
@@ -876,6 +880,9 @@
 
       leftY: (H - PH) / 2,
       rightY: (H - PH) / 2,
+      strikers: { left: { x: 105, y: H/2, vx: 0, vy: 0 }, right: { x: W-105, y: H/2, vx: 0, vy: 0 } },
+      airGoalsL: 0,
+      airGoalsR: 0,
 
       leftV: 0,
       rightV: 0,
@@ -947,6 +954,10 @@
 
     g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
+    if (g.mode === 'AIR HOCKEY') {
+      g.airGoalsL = 0; g.airGoalsR = 0;
+      g.strikers = { left: { x: 105, y: H/2, vx: 0, vy: 0 }, right: { x: W-105, y: H/2, vx: 0, vy: 0 } };
+    }
 
     g.leftY = g.rightY = (H - g.paddleH) / 2;
     g.leftV = g.rightV = 0;
@@ -1080,8 +1091,63 @@
     }
   }
 
+
+  function moveAirHockeyStrikers() {
+    const g=app.game, r=27, mid=W/2;
+    const move=(p,side,input,target)=>{
+      if(target){p.vx=clamp((target.x-p.x)*.22,-9,9);p.vy=clamp((target.y-p.y)*.22,-9,9);}
+      else {p.vx=clamp(p.vx+((input.right?1:0)-(input.left?1:0))*.9,-7.5,7.5);p.vy=clamp(p.vy+((input.down?1:0)-(input.up?1:0))*.9,-7.5,7.5);}
+      p.x+=p.vx;p.y+=p.vy;p.vx*=target?.72:.84;p.vy*=target?.72:.84;
+      p.x=side==='left'?clamp(p.x,r+8,mid-r-5):clamp(p.x,mid+r+5,W-r-8);
+      p.y=clamp(p.y,r+8,H-r-8);
+    };
+    if(app.room&&app.isHost){move(g.strikers.left,'left',app.localInput,null);move(g.strikers.right,'right',app.remoteInput,null);}
+    else if(app.room&&!app.isHost){move(g.strikers.right,'right',app.localInput,null);}
+    else if(app.playerCount===2){
+      move(g.strikers.left,'left',{up:app.pressed.has('w'),down:app.pressed.has('s'),left:app.pressed.has('a'),right:app.pressed.has('d')},null);
+      move(g.strikers.right,'right',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown'),left:app.pressed.has('arrowleft'),right:app.pressed.has('arrowright')},null);
+    } else {
+      const target=app.mouseActive?{x:clamp(app.mouseX,r+8,mid-r-5),y:clamp(app.mouseY,r+8,H-r-8)}:null;
+      move(g.strikers.left,'left',app.localInput,target);
+      const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE,puck=g.balls[0];
+      let bx=W-105,by=H/2;
+      if(puck&&puck.vx>0){const frames=Math.max(0,(bx-puck.x)/Math.max(.5,puck.vx));by=clamp(puck.y+puck.vy*frames,35,H-35);bx=W-90;}
+      else if(puck){bx=W-130;by=H/2+(puck.y-H/2)*.25;}
+      move(g.strikers.right,'right',{up:false,down:false,left:false,right:false},{x:bx+rand(-bot.error,bot.error)*.25,y:by+rand(-bot.error,bot.error)});
+    }
+  }
+  function scoreAirHockeyGoal(side){
+    const g=app.game;if(side==='LEFT')g.airGoalsL++;else g.airGoalsR++;
+    if(g.airGoalsL>=2){point(-1);return;}if(g.airGoalsR>=2){point(1);return;}
+    const p=g.balls[0];p.x=W/2;p.y=H/2;p.vx=side==='LEFT'?-5.5:5.5;p.vy=rand(-2.2,2.2);
+    for(const sideName of ['left','right']){const q=g.strikers[sideName];q.x=sideName==='left'?105:W-105;q.y=H/2;q.vx=q.vy=0;}
+    g.countdown=45;
+  }
+  function updateAirHockeyPuck(){
+    const g=app.game,p=g.balls[0];if(!p)return;
+    const r=12,sr=27,top=H/2-82,bottom=H/2+82;
+    p.x+=p.vx;p.y+=p.vy;p.vx*=.9985;p.vy*=.9985;
+    let speed=Math.hypot(p.vx,p.vy);if(speed>13){p.vx*=13/speed;p.vy*=13/speed;}
+    if(p.y-r<0){p.y=r;p.vy=Math.abs(p.vy)*.98;}if(p.y+r>H){p.y=H-r;p.vy=-Math.abs(p.vy)*.98;}
+    const inGoal=p.y>top&&p.y<bottom;
+    if(p.x-r<=0&&inGoal){scoreAirHockeyGoal('RIGHT');return;}
+    if(p.x+r>=W&&inGoal){scoreAirHockeyGoal('LEFT');return;}
+    if(p.x-r<0){p.x=r;p.vx=Math.abs(p.vx)*.96;}if(p.x+r>W){p.x=W-r;p.vx=-Math.abs(p.vx)*.96;}
+    for(const y of [top,bottom]){
+      if(p.x<25&&Math.abs(p.y-y)<r+3){p.y=y+(y===top?r+3:-r-3);p.vy*=-.9;}
+      if(p.x>W-25&&Math.abs(p.y-y)<r+3){p.y=y+(y===top?r+3:-r-3);p.vy*=-.9;}
+    }
+    for(const side of ['left','right']){
+      const q=g.strikers[side],dx=p.x-q.x,dy=p.y-q.y,d=Math.hypot(dx,dy),min=r+sr;
+      if(d<min&&d>.001){const nx=dx/d,ny=dy/d,overlap=min-d;p.x+=nx*overlap;p.y+=ny*overlap;
+        const rel=(p.vx-q.vx)*nx+(p.vy-q.vy)*ny;
+        if(rel<0){const impulse=-1.88*rel;p.vx+=impulse*nx+q.vx*.16;p.vy+=impulse*ny+q.vy*.16;}
+      }
+    }
+  }
   function movePaddles() {
     const g = app.game;
+    if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); updateAirHockeyPuck(); return; }
 
     if (g.mode === 'FLAPPY BIRD') {
       // One upward impulse per key press; gravity continuously pulls paddles down.
@@ -1710,12 +1776,28 @@
     });
   }
 
+
+  function drawAirHockeyTable(){
+    const g=app.game,mid=W/2,top=H/2-82,bottom=H/2+82;
+    ctx.save();ctx.fillStyle='#c8e4ec';ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle='rgba(25,80,103,.55)';ctx.lineWidth=4;ctx.strokeRect(3,3,W-6,H-6);
+    ctx.beginPath();ctx.moveTo(mid,0);ctx.lineTo(mid,H);ctx.stroke();
+    ctx.beginPath();ctx.arc(mid,H/2,72,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='#173d50';ctx.fillRect(0,top,25,bottom-top);ctx.fillRect(W-25,top,25,bottom-top);
+    ctx.strokeStyle='#f7ffff';ctx.lineWidth=3;ctx.strokeRect(0,top,25,bottom-top);ctx.strokeRect(W-25,top,25,bottom-top);
+    for(const side of ['left','right']){const q=g.strikers[side];ctx.shadowBlur=13;ctx.shadowColor=side==='left'?'#00a9e8':'#e23a9a';ctx.fillStyle=side==='left'?'#078ac5':'#d52b88';ctx.beginPath();ctx.arc(q.x,q.y,27,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#fff';ctx.lineWidth=3;ctx.stroke();}
+    const p=g.balls[0];if(p){ctx.shadowBlur=9;ctx.shadowColor='#263640';ctx.fillStyle='#18232a';ctx.beginPath();ctx.arc(p.x,p.y,12,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#758891';ctx.lineWidth=2;ctx.stroke();}
+    ctx.fillStyle='#15394a';ctx.textAlign='center';ctx.font='bold 17px Arial';ctx.fillText('GOALS',W/4,28);ctx.fillText('GOALS',W*3/4,28);
+    ctx.font='bold 28px Arial';ctx.fillText(g.airGoalsL||0,W/4,59);ctx.fillText(g.airGoalsR||0,W*3/4,59);
+    if(g.countdown>0){ctx.fillStyle='#15394a';ctx.font='bold 42px Arial';ctx.fillText(Math.ceil(g.countdown/FPS),mid,H/2+15);}ctx.restore();
+  }
   function draw() {
     const g = app.game;
     if (!g) return;
 
     ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
+    if(g.mode==='AIR HOCKEY'){drawAirHockeyTable();return;}
 
     ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 3;
@@ -1844,6 +1926,9 @@
 
       leftY: g.leftY,
       rightY: g.rightY,
+      strikers: g.strikers,
+      airGoalsL: g.airGoalsL,
+      airGoalsR: g.airGoalsR,
 
       leftV: g.leftV,
       rightV: g.rightV,
@@ -1978,7 +2063,9 @@
         playerId: app.user?.id,
         input: {
           up: !!app.localInput.up,
-          down: !!app.localInput.down
+          down: !!app.localInput.down,
+          left: !!app.localInput.left,
+          right: !!app.localInput.right
         }
       }
     });
@@ -1989,6 +2076,8 @@
 
     if (k === 'w' || k === 'arrowup') app.localInput.up = down;
     if (k === 's' || k === 'arrowdown') app.localInput.down = down;
+    if (k === 'a' || k === 'arrowleft') app.localInput.left = down;
+    if (k === 'd' || k === 'arrowright') app.localInput.right = down;
 
     if ((k === 'p' || k === 'escape') && down && app.game) {
       // In multiplayer, only the host controls the shared pause state.
@@ -2027,6 +2116,7 @@
 
   ui.canvas.addEventListener('mousemove', e => {
     const r = ui.canvas.getBoundingClientRect();
+    app.mouseX = (e.clientX-r.left)*W/r.width;
     app.mouseY = (e.clientY - r.top) * H / r.height;
     app.mouseActive = true;
   });
@@ -2050,6 +2140,7 @@
       else flap('left');
     } else if (e.touches[0]) {
       const r = ui.canvas.getBoundingClientRect();
+      app.mouseX=(e.touches[0].clientX-r.left)*W/r.width;
       app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
       app.mouseActive = true;
     }
@@ -2058,6 +2149,7 @@
   ui.canvas.addEventListener('touchmove', e => {
     if (e.touches[0] && app.game?.mode !== 'FLAPPY BIRD') {
       const r = ui.canvas.getBoundingClientRect();
+      app.mouseX=(e.touches[0].clientX-r.left)*W/r.width;
       app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
     }
   }, { passive: true });
