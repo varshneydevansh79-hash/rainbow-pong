@@ -853,6 +853,8 @@
     app.game = {
       style,
       mode: style === 'NORMAL' ? 'NORMAL' : 'SPEED BALL',
+      recentModes: [],
+      roundNumber: 0,
 
       scoreL: 0,
       scoreR: 0,
@@ -907,12 +909,25 @@
     const g = app.game;
     if (!g) return;
 
+    g.roundNumber++;
+
     if (g.style === 'NORMAL') {
       g.mode = 'NORMAL';
     } else {
-      const pool = MODES.filter(m => m !== g.mode);
-      g.mode = choice(pool.length ? pool : MODES);
+      // A mode may return only after two different modes have intervened.
+      const blocked = new Set(g.recentModes.slice(-2));
+      const pool = MODES.filter(mode => !blocked.has(mode));
+      g.mode = choice(pool);
+      g.recentModes.push(g.mode);
+      if (g.recentModes.length > 2) g.recentModes.shift();
     }
+
+    // Gradually raise pace as the match progresses. Speed Ball has its own
+    // boost-zone mechanic, so it keeps its original starting speed.
+    const paceMultiplier = g.mode === 'SPEED BALL'
+      ? 1
+      : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
+    const roundBallSpeed = BASE_SPEED * paceMultiplier;
 
     g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
@@ -975,9 +990,9 @@
       g.balls.push({
         x: W / 2 - g.ballSize / 2 + ox,
         y: H / 2 - g.ballSize / 2 + oy,
-        vx: dir * BASE_SPEED * Math.cos(angle),
-        vy: BASE_SPEED * Math.sin(angle),
-        speed: BASE_SPEED,
+        vx: dir * roundBallSpeed * Math.cos(angle),
+        vy: roundBallSpeed * Math.sin(angle),
+        speed: roundBallSpeed,
         lastHitter: null,
         boostInside: []
       });
@@ -1155,9 +1170,12 @@
     ball.x = W / 2 - g.ballSize / 2;
     ball.y = H / 2 - g.ballSize / 2 + choice([-45, 45]);
 
-    ball.speed = BASE_SPEED;
-    ball.vx = dir * BASE_SPEED * Math.cos(angle);
-    ball.vy = BASE_SPEED * Math.sin(angle);
+    const paceMultiplier = g.mode === 'SPEED BALL'
+      ? 1
+      : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
+    ball.speed = BASE_SPEED * paceMultiplier;
+    ball.vx = dir * ball.speed * Math.cos(angle);
+    ball.vy = ball.speed * Math.sin(angle);
     ball.lastHitter = null;
     ball.boostInside = [];
   }
@@ -1667,6 +1685,8 @@
     return {
       style: g.style,
       mode: g.mode,
+      roundNumber: g.roundNumber,
+      recentModes: [...(g.recentModes || [])],
 
       scoreL: g.scoreL,
       scoreR: g.scoreR,
