@@ -1147,7 +1147,7 @@
   }
   function movePaddles() {
     const g = app.game;
-    if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); updateAirHockeyPuck(); return; }
+    if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
 
     if (g.mode === 'FLAPPY BIRD') {
       // One upward impulse per key press; gravity continuously pulls paddles down.
@@ -1633,15 +1633,15 @@
     } else {
       movePaddles();
 
-      if (g.mode === 'DONT HIT JUICE') {
-        g.juiceY += g.juiceV;
-
-        if (g.juiceY < 70 || g.juiceY > H - 25) {
-          g.juiceV *= -1;
+      if (g.mode === 'AIR HOCKEY') {
+        updateAirHockeyPuck();
+      } else {
+        if (g.mode === 'DONT HIT JUICE') {
+          g.juiceY += g.juiceV;
+          if (g.juiceY < 70 || g.juiceY > H - 25) g.juiceV *= -1;
         }
+        updateBalls();
       }
-
-      updateBalls();
     }
 
     draw();
@@ -2101,7 +2101,7 @@
   }
 
   window.addEventListener('keydown', e => {
-    if (['ArrowUp', 'ArrowDown', ' '].includes(e.key)) {
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
       e.preventDefault();
     }
 
