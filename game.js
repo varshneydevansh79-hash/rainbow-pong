@@ -948,7 +948,7 @@
     g.paddleH = g.mode === 'BIG BALLS' ? BALL : PH;
     g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
 
-    g.leftY = g.rightY = g.mode === 'FLAPPY BIRD' ? H - g.paddleH : (H - g.paddleH) / 2;
+    g.leftY = g.rightY = (H - g.paddleH) / 2;
     g.leftV = g.rightV = 0;
     g.leftFlap = g.rightFlap = false;
     g.leftWing = g.rightWing = 0;
@@ -1072,9 +1072,11 @@
     if (side === 'left') {
       g.leftV = -8.2;
       g.leftFlap = true;
+      g.leftWing = 1;
     } else {
-      g.rightV = -7.9;
+      g.rightV = -8.2;
       g.rightFlap = true;
+      g.rightWing = 1;
     }
   }
 
@@ -1082,8 +1084,11 @@
     const g = app.game;
 
     if (g.mode === 'FLAPPY BIRD') {
-      g.leftV = clamp(g.leftV + .48, -20, 9.5);
-      g.rightV = clamp(g.rightV + .48, -20, 9.5);
+      // One upward impulse per key press; gravity continuously pulls paddles down.
+      g.leftV = clamp(g.leftV + .42, -20, 10);
+      g.rightV = clamp(g.rightV + .42, -20, 10);
+      g.leftWing = Math.max(0, (g.leftWing || 0) - .10);
+      g.rightWing = Math.max(0, (g.rightWing || 0) - .10);
       if (app.playerCount === 1) {
         const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
         g.aiFlapCooldown = Math.max(0, g.aiFlapCooldown - 1);
@@ -1585,6 +1590,46 @@
     ctx.shadowBlur = 0;
   }
 
+  function drawFlappyWings(x, y, h, side, flapAmount, offset) {
+    const amount = clamp(flapAmount || 0, 0, 1);
+    const spread = 9 + amount * 19;
+    const lift = amount * 13;
+    const rootY = y + h * .5;
+    const direction = side === 'left' ? -1 : 1;
+    const rootX = side === 'left' ? x + PW : x;
+    const tint = rainbow(offset);
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.shadowBlur = 9;
+    ctx.shadowColor = tint;
+    for (let i = 0; i < 5; i++) {
+      const t = i / 4;
+      const startY = rootY - h * .29 + t * h * .58;
+      const endX = rootX + direction * (spread * (1 - t * .28));
+      const endY = startY - lift * .55 + (t - .5) * 17 - 3;
+      ctx.beginPath();
+      ctx.moveTo(rootX, rootY + (startY - rootY) * .45);
+      ctx.quadraticCurveTo(rootX + direction * spread * .55, startY - 5 - lift * .35, endX, endY);
+      ctx.strokeStyle = i % 2 ? 'rgba(225,250,255,.88)' : tint;
+      ctx.lineWidth = 3.2 - t * 1.1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(rootX + direction * 2, rootY + (startY - rootY) * .35);
+      ctx.quadraticCurveTo(rootX + direction * spread * .45, startY + 5, endX, endY + 3);
+      ctx.strokeStyle = 'rgba(255,255,255,.38)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.moveTo(rootX, rootY - h * .34);
+    ctx.quadraticCurveTo(rootX + direction * (spread + 5), rootY - lift - 5, rootX + direction * (spread + 2), rootY + h * .22 - lift * .35);
+    ctx.strokeStyle = 'rgba(255,255,255,.9)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function heartPath() {
     ctx.beginPath();
     ctx.moveTo(0, 8);
@@ -1744,6 +1789,10 @@
 
     drawLifeBreaks();
 
+    if (g.mode === 'FLAPPY BIRD') {
+      drawFlappyWings(25, g.leftY, g.paddleH, 'left', g.leftWing, 0);
+      drawFlappyWings(W - 25 - PW, g.rightY, g.paddleH, 'right', g.rightWing, .66);
+    }
     drawPaddle(25, g.leftY, g.paddleH, 0);
     drawPaddle(W - 25 - PW, g.rightY, g.paddleH, .66);
 
@@ -1796,6 +1845,10 @@
 
       leftV: g.leftV,
       rightV: g.rightV,
+      leftFlap: g.leftFlap,
+      rightFlap: g.rightFlap,
+      leftWing: g.leftWing,
+      rightWing: g.rightWing,
 
       paddleH: g.paddleH,
       ballSize: g.ballSize,
