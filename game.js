@@ -1281,8 +1281,10 @@
       if(p&&ball.lastHitter){const heldKey=ball.lastHitter==='LEFT'?'gunHeldL':'gunHeldR';if(p.type==='REVIVE'||!g[heldKey]){giveGunPower(p.type,ball.lastHitter);g.gunPowerups=g.gunPowerups.filter(q=>q!==p);g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}}
       // Swept relative-motion test: catches a bullet and ball crossing between frames.
       const bullet=g.gunBullets.find(q=>{
-        const sx=(q.prevX??q.x)-cx,sy=(q.prevY??q.y)-cy;
-        const ex=q.x-(cx+ball.vx),ey=q.y-(cy+ball.vy);
+        const ballStartX=(ball.prevX??ball.x)+g.ballSize/2;
+        const ballStartY=(ball.prevY??ball.y)+g.ballSize/2;
+        const sx=(q.prevX??q.x)-ballStartX,sy=(q.prevY??q.y)-ballStartY;
+        const ex=q.x-cx,ey=q.y-cy;
         const dx=ex-sx,dy=ey-sy,len=dx*dx+dy*dy;
         const t=len>0?clamp(-(sx*dx+sy*dy)/len,0,1):0;
         return Math.hypot(sx+dx*t,sy+dy*t)<q.r+g.ballSize/2;
@@ -1858,6 +1860,9 @@
     for (const b of [...g.balls]) {
       const oldX = b.x;
       const oldY = b.y;
+      // Preserve the ball's exact previous position for swept collisions (Gun Mode).
+      b.prevX = oldX;
+      b.prevY = oldY;
 
       b.x += b.vx;
       b.y += b.vy;
@@ -2218,7 +2223,6 @@
       }
 
       movePaddles();
-      if(g.mode==='GUN MODE') updateGunMode();
 
       if (g.mode === 'AIR HOCKEY') {
         updateAirHockeyPuck();
@@ -2229,6 +2233,9 @@
         }
         updateBalls();
       }
+      // Run Gun Mode projectile collisions after the ball has moved, using both
+      // objects' actual previous/current positions rather than predicted velocity.
+      if(g.mode==='GUN MODE') updateGunMode();
     }
 
     draw();
