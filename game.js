@@ -1264,7 +1264,7 @@
     g[cd]=powerShot?0:5*FPS;
     const spawnX=left?48:752,spawnY=(left?g.leftY:g.rightY)+g.paddleH/2;
     g.gunBullets.push({x:spawnX,y:spawnY,prevX:spawnX,prevY:spawnY,vx:left?8.8:-8.8,vy:0,side,hue:Math.random()*360,r:5});
-    if(powerShot){g[shotsKey]=Math.max(0,remaining-1);if(g[shotsKey]===0){g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;}}
+    if(powerShot){g[shotsKey]=Math.max(0,remaining-1);if(g[shotsKey]===0){g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;g[cd]=5*FPS;}}
   }
   function requestGunShoot(side){if(!app.game||app.game.mode!=='GUN MODE')return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
   function giveGunPower(type,side){const g=app.game;if(type==='REVIVE'){const k=side==='LEFT'?'gunHeartsL':'gunHeartsR';g[k]=Math.min(5,g[k]+1);}else{const k=side==='LEFT'?'gunHeldL':'gunHeldR',ek=side==='LEFT'?'gunHeldExpireL':'gunHeldExpireR';if(!g[k]){g[k]=type;g[ek]=type==='SHIELD'?3*FPS:type==='DOUBLE'?10*FPS:type==='TRIPLE'?15*FPS:0;g[side==='LEFT'?'gunHeldShotsL':'gunHeldShotsR']=type==='DOUBLE'?2:type==='TRIPLE'?3:0;}}}
