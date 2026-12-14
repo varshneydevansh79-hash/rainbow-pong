@@ -2592,6 +2592,10 @@
 
   function startMatch(style, matchId) {
     stopLoop();
+    // Never carry held keys or stale movement flags into a new match.
+    app.pressed.clear();
+    app.localInput = { up: false, down: false, left: false, right: false };
+    app.remoteInput = { up: false, down: false, left: false, right: false };
     clearDisconnectTimers();
     app.matchId = matchId || ((app.room && app.isHost && app.matchId) ? app.matchId : crypto.randomUUID());
     app.matchOpponentId = app.room ? (app.roomPlayers.find(p => p.player_id !== app.user?.id)?.player_id || app.matchOpponentId) : null;
@@ -2641,7 +2645,10 @@
 
   function setKey(key, down) {
     const k = key.toLowerCase();
+    const wasDown = app.pressed.has(k);
 
+    // Always synchronize the movement flags, even for a repeated keydown.
+    // The pressed set can outlive a reset of localInput (menu/replay/focus changes).
     if (k === 'w' || k === 'arrowup') app.localInput.up = down;
     if (k === 's' || k === 'arrowdown') app.localInput.down = down;
     if (k === 'a' || k === 'arrowleft') app.localInput.left = down;
@@ -2658,6 +2665,7 @@
     if (
       (k === ' ' || k === 'arrowup' || k === 'w') &&
       down &&
+      !wasDown &&
       app.game?.mode === 'FLAPPY BIRD'
     ) {
       if (app.room && !app.isHost) flap('right');
@@ -2673,13 +2681,21 @@
       e.preventDefault();
     }
 
-    if (!app.pressed.has(e.key.toLowerCase())) setKey(e.key, true);
+    setKey(e.key, true);
     app.pressed.add(e.key.toLowerCase());
   });
 
   window.addEventListener('keyup', e => {
     app.pressed.delete(e.key.toLowerCase());
     setKey(e.key, false);
+  });
+
+  // Browsers may not deliver keyup if the tab loses focus while a key is held.
+  // Clear the held state so the next keydown can never get stuck behind it.
+  window.addEventListener('blur', () => {
+    app.pressed.clear();
+    app.localInput = { up: false, down: false, left: false, right: false };
+    sendInput();
   });
 
   ui.canvas.addEventListener('mousemove', e => {
