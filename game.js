@@ -1213,8 +1213,9 @@
 
       if (g.mode === 'DONT HIT JUICE') ox = direction * 75;
 
-      const angle = rand(-.45, .45);
-      const launchAngle = g.mode === 'CIRCULAR MODE' ? rand(-.38, .38) : angle;
+      // Give every opening serve a meaningful vertical component so a
+      // perfectly horizontal, AFK-friendly rally cannot happen.
+      const launchAngle = (Math.random() < 0.5 ? -1 : 1) * rand(.28, .50);
       g.balls.push({
         x: W / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : ox),
         y: H / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : oy),
