@@ -1549,7 +1549,8 @@
           const dodgeDistance = rightH / 2 + 18 + bot.error * .12;
           const options = [clamp(danger.y - dodgeDistance - rightH/2, 0, H-rightH), clamp(danger.y + dodgeDistance - rightH/2, 0, H-rightH)];
           const safe = options.sort((a,b)=>Math.abs(a+rightH/2-danger.y)-Math.abs(b+rightH/2-danger.y)).reverse()[0];
-          const canReact = danger.frames <= Math.max(2, bot.reaction * (bot.prediction ? 1 : 1.35));
+          const reactionWindow = clamp(90 - bot.reaction * 1.5, 35, 85);
+          const canReact = danger.frames <= reactionWindow;
           if (canReact) targetY = clamp(safe + rand(-bot.error*.25, bot.error*.25), 0, H-rightH);
         }
       }
