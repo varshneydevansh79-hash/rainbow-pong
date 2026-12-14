@@ -1279,8 +1279,8 @@
     for(const b of g.gunBullets)drawRainbowBullet(b.x,b.y,b.side==='LEFT'?1:-1,1.25);
     for(const e of g.gunEffects){ctx.save();ctx.globalAlpha=1-e.age/42;ctx.fillStyle=e.side==='LEFT'?'#35d9ff':e.side==='RIGHT'?'#ff35bd':'#fff';ctx.beginPath();ctx.arc(e.x,e.y,Math.max(1,5-e.age*.1),0,Math.PI*2);ctx.fill();ctx.restore();}
     if(g.gunShieldL>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(17,g.leftY-7,30,g.paddleH+14);}if(g.gunShieldR>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(W-47,g.rightY-7,30,g.paddleH+14);}
-    if(g.gunBrokenL<=0){drawPaddle(25,g.leftY,g.paddleH,0);if(g.gunCooldownL<=0&&g.gunHeldL!=='SHIELD')drawRainbowBullet(49,g.leftY+g.paddleH/2,1,.82,.98);}
-    if(g.gunBrokenR<=0){drawPaddle(W-39,g.rightY,g.paddleH,.66);if(g.gunCooldownR<=0&&g.gunHeldR!=='SHIELD')drawRainbowBullet(W-49,g.rightY+g.paddleH/2,-1,.82,.98);}
+    if(g.gunBrokenL<=0){drawPaddle(25,g.leftY,g.paddleH,0);if(g.countdown<=0&&g.gunCooldownL<=0&&g.gunHeldL!=='SHIELD')drawRainbowBullet(49,g.leftY+g.paddleH/2,1,.82,.98);}
+    if(g.gunBrokenR<=0){drawPaddle(W-39,g.rightY,g.paddleH,.66);if(g.countdown<=0&&g.gunCooldownR<=0&&g.gunHeldR!=='SHIELD')drawRainbowBullet(W-49,g.rightY+g.paddleH/2,-1,.82,.98);}
   }
 
   function createTimedBall(dir, yOffset = 0) {
@@ -2853,6 +2853,15 @@
       startHostedGame();
     } else {
       startMatch('CHAOS');
+    }
+  });
+
+  byId('gun-mode-button')?.addEventListener('click', () => {
+    app.gameMode = 'GUN MODE';
+    if (app.room && app.isHost) {
+      startHostedGame();
+    } else {
+      startMatch('GUN MODE');
     }
   });
 
