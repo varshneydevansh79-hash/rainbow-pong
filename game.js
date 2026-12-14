@@ -2004,7 +2004,12 @@
       }
 
       if (b.x + g.ballSize < 0) {
-        if (g.mode === 'MULTI-BALL') {
+        if (g.mode === 'GUN MODE') {
+          g.gunHeartsL = Math.max(0, g.gunHeartsL - 1);
+          loseLife('LEFT', g.gunHeartsL);
+          if (g.gunHeartsL <= 0) { point(1); return; }
+          respawn(b, 1);
+        } else if (g.mode === 'MULTI-BALL') {
           g.multiLivesL--;
           loseLife('LEFT', g.multiLivesL);
 
@@ -2037,7 +2042,12 @@
         }
 
       } else if (b.x > W) {
-        if (g.mode === 'MULTI-BALL') {
+        if (g.mode === 'GUN MODE') {
+          g.gunHeartsR = Math.max(0, g.gunHeartsR - 1);
+          loseLife('RIGHT', g.gunHeartsR);
+          if (g.gunHeartsR <= 0) { point(-1); return; }
+          respawn(b, -1);
+        } else if (g.mode === 'MULTI-BALL') {
           g.multiLivesR--;
           loseLife('RIGHT', g.multiLivesR);
 
