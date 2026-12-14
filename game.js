@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE', 'MINI GOLF'
   ];
 
   const $ = s => document.querySelector(s);
@@ -177,6 +177,7 @@
     'AIR HOCKEY': 'Move anywhere on your half with mouse/touch or WASD and arrow keys. First to 2 goals wins the point.',
     'SHATTER PONG': 'Every paddle hit breaks off the shorter section. The longer section survives; a center hit cuts the paddle in half.',
     'CIRCULAR MODE': 'Curved paddles orbit the circular arena. W/S or Up/Down move clockwise/counterclockwise. Only paddles bounce the ball.',
+    'MINI GOLF': 'Take turns using your paddle as a golf club. Line up with the ball to strike it into the glowing hole. Fewer strokes wins; ties replay.',
   };
 
 
@@ -1236,6 +1237,13 @@
       });
     }
 
+    if (g.mode === 'MINI GOLF') {
+      g.golfStrokesL = 0; g.golfStrokesR = 0;
+      g.golfSunkL = false; g.golfSunkR = false;
+      g.golfActiveSide = 'LEFT'; g.golfTieFrames = 0;
+      spawnMiniGolfBall('LEFT');
+    }
+
     g.countdown = 3 * FPS;
 
     setText(ui.modeLabel, 'MODE: ' + g.mode);
@@ -1460,12 +1468,14 @@
       }
 
       const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
-      const incoming = g.balls.filter(b => b.vx > 0);
+      const incoming = g.balls.filter(b => b.vx > 0 || (g.mode === 'MINI GOLF' && g.golfActiveSide === 'RIGHT' && b.waitingForClub));
       const target = incoming.length ? incoming.reduce((a, b) => a.x > b.x ? a : b) : null;
       g.aiReactionTimer = Math.max(0, (g.aiReactionTimer || 0) - 1);
 
       if (g.aiReactionTimer === 0) {
-        if (g.mode === 'DODGEBALL') {
+        if (g.mode === 'MINI GOLF' && g.golfActiveSide === 'RIGHT' && target) {
+          g.aiTargetY = target.y + g.ballSize / 2 - rightH / 2;
+        } else if (g.mode === 'DODGEBALL') {
           const threats = incoming.map(b => b.y + g.ballSize / 2);
           if (threats.length) {
             const candidates = new Set([0, H - rightH]);
@@ -1775,8 +1785,185 @@
     setupRound(direction);
   }
 
+
+  function spawnMiniGolfBall(side) {
+    const g = app.game;
+    if (!g) return;
+    const isLeft = side === 'LEFT';
+    const paddleY = isLeft ? g.leftY : g.rightY;
+    const paddleH = isLeft ? paddleHeight('left') : paddleHeight('right');
+    const y = (!isLeft && app.playerCount === 1 && !app.room)
+      ? paddleY + paddleH / 2 - g.ballSize / 2
+      : rand(55, H - 55 - g.ballSize);
+    g.balls = [{
+      x: isLeft ? 25 + PW + 2 : W - 25 - PW - g.ballSize - 2,
+      y: clamp(y, 8, H - g.ballSize - 8),
+      vx: 0, vy: 0, speed: 0, lastHitter: null,
+      waitingForClub: true, boostInside: [], extra: false
+    }];
+  }
+
+  function strikeMiniGolfBall(ball, side, impactY) {
+    const g = app.game;
+    const isLeft = side === 'LEFT';
+    const paddleY = isLeft ? g.leftY : g.rightY;
+    const paddleH = isLeft ? paddleHeight('left') : paddleHeight('right');
+    const center = paddleY + paddleH / 2;
+    const hit = clamp((impactY + g.ballSize / 2 - center) / (paddleH / 2), -1, 1);
+    const angle = hit * 0.92;
+    const speed = 6.1;
+    ball.vx = (isLeft ? 1 : -1) * speed * Math.cos(angle);
+    ball.vy = speed * Math.sin(angle);
+    ball.speed = speed;
+    ball.waitingForClub = false;
+    ball.lastHitter = side;
+    if (isLeft) g.golfStrokesL++;
+    else g.golfStrokesR++;
+  }
+
+  function finishMiniGolfTurn(side) {
+    const g = app.game;
+    if (side === 'LEFT') g.golfSunkL = true;
+    else g.golfSunkR = true;
+    g.balls = [];
+
+    if (g.golfSunkL && g.golfSunkR) {
+      if (g.golfStrokesL === g.golfStrokesR) {
+        g.golfStrokesL = 0; g.golfStrokesR = 0;
+        g.golfSunkL = false; g.golfSunkR = false;
+        g.golfActiveSide = 'LEFT';
+        g.golfTieFrames = 90;
+        spawnMiniGolfBall('LEFT');
+        g.countdown = 90;
+        return;
+      }
+      point(g.golfStrokesL < g.golfStrokesR ? -1 : 1);
+      return;
+    }
+
+    g.golfActiveSide = side === 'LEFT' ? 'RIGHT' : 'LEFT';
+    spawnMiniGolfBall(g.golfActiveSide);
+    g.countdown = 60;
+  }
+
+  function updateMiniGolf() {
+    const g = app.game;
+    const ball = g.balls[0];
+    if (!ball) return;
+    const side = g.golfActiveSide;
+    const isLeft = side === 'LEFT';
+    const paddleY = isLeft ? g.leftY : g.rightY;
+    const paddleH = isLeft ? paddleHeight('left') : paddleHeight('right');
+
+    if (ball.waitingForClub) {
+      const overlaps = ball.y + g.ballSize >= paddleY && ball.y <= paddleY + paddleH;
+      if (overlaps) strikeMiniGolfBall(ball, side, ball.y);
+      return;
+    }
+
+    const oldX = ball.x;
+    ball.x += ball.vx;
+    ball.y += ball.vy;
+    ball.vx *= .9992;
+    ball.vy *= .9992;
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed > 0 && speed < 1.15) {
+      ball.vx = ball.vx / speed * 1.15;
+      ball.vy = ball.vy / speed * 1.15;
+    }
+
+    if (ball.y < 0) { ball.y = 0; ball.vy = Math.abs(ball.vy) * .94; }
+    if (ball.y + g.ballSize > H) { ball.y = H - g.ballSize; ball.vy = -Math.abs(ball.vy) * .94; }
+
+    const holeY = H / 2;
+    const ballY = ball.y + g.ballSize / 2;
+    const nearGoal = isLeft ? ball.x + g.ballSize >= W - 3 : ball.x <= 3;
+    if (nearGoal) {
+      if (Math.abs(ballY - holeY) <= 38) {
+        finishMiniGolfTurn(side);
+        return;
+      }
+      if (isLeft) { ball.x = W - g.ballSize; ball.vx = -Math.abs(ball.vx) * .82; }
+      else { ball.x = 0; ball.vx = Math.abs(ball.vx) * .82; }
+    }
+
+    const plane = isLeft ? 39 : W - 39 - g.ballSize;
+    const crossed = isLeft
+      ? ball.vx < 0 && oldX >= plane && ball.x <= plane
+      : ball.vx > 0 && oldX <= plane && ball.x >= plane;
+    if (crossed) {
+      const t = Math.abs(ball.x - oldX) > .0001 ? clamp((plane - oldX) / (ball.x - oldX), 0, 1) : 1;
+      const impactY = ball.y - ball.vy + ball.vy * t;
+      if (impactY + g.ballSize >= paddleY && impactY <= paddleY + paddleH) {
+        ball.y = impactY;
+        if (isLeft) ball.x = plane + 1;
+        else ball.x = plane - 1;
+        strikeMiniGolfBall(ball, side, impactY);
+      }
+    }
+  }
+
+  function drawMiniGolf() {
+    const g = app.game;
+    ctx.save();
+    ctx.fillStyle = '#071525'; ctx.fillRect(0, 0, W, H);
+    const glow = ctx.createLinearGradient(0, 0, W, H);
+    glow.addColorStop(0, 'rgba(0,220,255,.10)');
+    glow.addColorStop(.5, 'rgba(120,55,255,.10)');
+    glow.addColorStop(1, 'rgba(255,50,180,.10)');
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, W, H);
+
+    ctx.strokeStyle = 'rgba(255,255,255,.13)'; ctx.lineWidth = 2;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+    ctx.setLineDash([8, 12]); ctx.beginPath(); ctx.moveTo(W / 2, 18); ctx.lineTo(W / 2, H - 18); ctx.stroke(); ctx.setLineDash([]);
+
+    for (const x of [18, W - 18]) {
+      ctx.save();
+      ctx.shadowBlur = 24; ctx.shadowColor = '#ffe45c';
+      ctx.fillStyle = '#050812'; ctx.strokeStyle = '#ffe45c'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(x, H / 2, 15, 43, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    }
+
+    drawPaddle(25, g.leftY, paddleHeight('left'), 0);
+    drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66);
+
+    const ball = g.balls[0];
+    if (ball) {
+      ctx.save();
+      ctx.beginPath(); ctx.arc(ball.x + g.ballSize / 2, ball.y + g.ballSize / 2, g.ballSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff7d1'; ctx.shadowBlur = 17; ctx.shadowColor = '#ffe45c'; ctx.fill();
+      ctx.shadowBlur = 0; ctx.strokeStyle = '#d4c9a1'; ctx.lineWidth = 1.2; ctx.stroke();
+      for (let i = 0; i < 5; i++) {
+        ctx.fillStyle = 'rgba(90,80,55,.35)';
+        ctx.beginPath(); ctx.arc(ball.x + 5 + (i % 3) * 4, ball.y + 5 + Math.floor(i / 3) * 5, 1, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 17px Arial'; ctx.fillStyle = '#55eaff';
+    ctx.fillText('P1  ' + g.golfStrokesL + ' STROKES' + (g.golfSunkL ? '  ✓' : ''), W / 4, 34);
+    ctx.fillStyle = '#ff68c7';
+    ctx.fillText('P2  ' + g.golfStrokesR + ' STROKES' + (g.golfSunkR ? '  ✓' : ''), W * 3 / 4, 34);
+    ctx.font = 'bold 13px Arial'; ctx.fillStyle = '#fff';
+    ctx.fillText(g.golfTieFrames > 0 ? 'TIE — RUN IT BACK!' : (g.golfActiveSide === 'LEFT' ? 'PLAYER 1 PUTTING' : 'PLAYER 2 PUTTING'), W / 2, H - 20);
+    ctx.font = 'bold 12px Arial'; ctx.fillStyle = 'rgba(255,255,255,.68)';
+    ctx.fillText('MATCH  ' + g.scoreL + ' : ' + g.scoreR + '  •  FIRST TO 7', W / 2, H - 42);
+    if (g.countdown > 0) {
+      ctx.font = 'bold 42px Arial'; ctx.fillStyle = '#fff'; ctx.shadowBlur = 18; ctx.shadowColor = '#b85cff';
+      ctx.fillText(Math.ceil(g.countdown / FPS), W / 2, H / 2 + 15);
+    }
+    if (g.paused) {
+      ctx.fillStyle = '#0009'; ctx.fillRect(0, 0, W, H);
+      ctx.font = 'bold 44px Arial'; ctx.fillStyle = '#fff'; ctx.fillText('PAUSED', W / 2, H / 2);
+    }
+    ctx.restore();
+  }
+
   function updateBalls() {
     const g = app.game;
+    if (g.mode === 'MINI GOLF') { updateMiniGolf(); return; }
     if (g.mode === 'CIRCULAR MODE') { updateCircularBalls(); return; }
 
     for (const b of [...g.balls]) {
@@ -2104,7 +2291,7 @@
       }
 
       // Hidden active-play timers: paused and countdown frames do not count.
-      if (g.mode !== 'SPEED BALL') {
+      if (g.mode !== 'SPEED BALL' && g.mode !== 'MINI GOLF') {
         const rampPercent = Math.min(80, Math.floor(g.modeElapsedFrames / (5 * FPS)) * 8);
         const nextMultiplier = 1 + rampPercent / 100;
         if (nextMultiplier > g.speedRampMultiplier) {
@@ -2332,6 +2519,7 @@
 
     ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
+    if(g.mode==='MINI GOLF'){drawMiniGolf();return;}
     if(g.mode==='AIR HOCKEY'){drawAirHockeyTable();return;}
     if(g.mode==='CIRCULAR MODE'){drawCircularMode();return;}
 
@@ -2505,6 +2693,9 @@
       modeElapsedFrames: g.modeElapsedFrames,
       circularRadius: g.circularRadius,
       circularHitCount: g.circularHitCount,
+      golfStrokesL: g.golfStrokesL, golfStrokesR: g.golfStrokesR,
+      golfSunkL: g.golfSunkL, golfSunkR: g.golfSunkR,
+      golfActiveSide: g.golfActiveSide, golfTieFrames: g.golfTieFrames,
       nextMultiSpawnFrame: g.nextMultiSpawnFrame,
       nextDodgeSpawnFrame: g.nextDodgeSpawnFrame,
       roundBaseSpeed: g.roundBaseSpeed,
