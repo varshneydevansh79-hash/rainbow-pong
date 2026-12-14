@@ -48,7 +48,7 @@
     leaderboard: byId('leaderboard-screen'), leaderboardList: byId('leaderboard-list'),
     leaderboardSelf: byId('leaderboard-self'), leaderboardMessage: byId('leaderboard-message'),
     leaderboardBtn: byId('leaderboard-button'), leaderboardBackBtn: byId('leaderboard-back-button'),
-    accountLevel: byId('account-level'), accountProgress: byId('account-progress'), disconnectNotice: byId('disconnect-notice'),
+    accountLevel: byId('account-level'), accountLevelBar: byId('account-level-bar'), accountLevelFill: byId('account-level-fill'), disconnectNotice: byId('disconnect-notice'),
     account: byId('account-screen'),
     home: byId('home-screen'),
     lobby: byId('lobby-screen'),
@@ -233,8 +233,18 @@
     app.currentAccount = data.username; app.nickname = data.username;
     app.totalXp = Number(data.total_xp || 0); app.currentLevel = levelForXp(app.totalXp);
     const p = levelProgress(app.totalXp);
-    setText(ui.accountLevel, 'LEVEL ' + app.currentLevel + ' · ' + app.totalXp.toLocaleString() + ' XP');
-    setText(ui.accountProgress, p.into.toLocaleString() + ' / ' + p.needed.toLocaleString() + ' XP toward Level ' + (p.level + 1));
+    const levelPercent = p.needed > 0 ? Math.max(0, Math.min(100, (p.into / p.needed) * 100)) : 100;
+    setText(ui.accountLevel, 'LEVEL ' + app.currentLevel);
+    if (ui.accountLevelFill) ui.accountLevelFill.style.width = levelPercent + '%';
+    if (ui.accountLevelBar) {
+      ui.accountLevelBar.setAttribute('aria-valuenow', String(Math.round(levelPercent)));
+      ui.accountLevelBar.setAttribute('aria-valuetext', p.needed > 0
+        ? p.into.toLocaleString() + ' of ' + p.needed.toLocaleString() + ' XP toward Level ' + (p.level + 1)
+        : 'Maximum level reached');
+      ui.accountLevelBar.title = p.needed > 0
+        ? p.into.toLocaleString() + ' / ' + p.needed.toLocaleString() + ' XP toward Level ' + (p.level + 1)
+        : 'Maximum level reached';
+    }
     setText(ui.menuWelcome, 'WELCOME ' + app.currentAccount.toUpperCase() + ' • LEVEL ' + app.currentLevel);
     if (ui.nickname) { ui.nickname.value = data.username; ui.nickname.readOnly = true; }
     return data;
