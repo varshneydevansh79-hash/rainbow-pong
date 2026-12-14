@@ -1254,22 +1254,31 @@
   function gunShoot(side) {
     const g=app.game;if(!g||g.mode!=='GUN MODE'||g.countdown>0)return;
     const left=side==='LEFT',cd=left?'gunCooldownL':'gunCooldownR',held=left?'gunHeldL':'gunHeldR',broken=left?'gunBrokenL':'gunBrokenR';
+    const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR',expireKey=left?'gunHeldExpireL':'gunHeldExpireR';
     if(g[broken]>0)return;
-    if(g[held]==='SHIELD'){g[left?'gunShieldL':'gunShieldR']=7*FPS;g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;return;}
+    if(g[held]==='SHIELD'){g[left?'gunShieldL':'gunShieldR']=7*FPS;g[held]=null;g[expireKey]=0;return;}
     if(g[cd]>0)return;
-    const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR';
     const powerShot=g[held]==='DOUBLE'||g[held]==='TRIPLE';
-    const remaining=g[shotsKey]||1;
-    // Each click fires one projectile; power-up rounds have a short inter-shot delay.
-    g[cd]=powerShot?0:5*FPS;
+    if(powerShot&&g[shotsKey]<=0){
+      g[held]=null;g[expireKey]=0;g[cd]=5*FPS;
+      return;
+    }
+    // A bonus charge is the only projectile fired for this press. The normal
+    // shot remains locked until five seconds after the final charge is used.
     const spawnX=left?48:752,spawnY=(left?g.leftY:g.rightY)+g.paddleH/2;
     g.gunBullets.push({x:spawnX,y:spawnY,prevX:spawnX,prevY:spawnY,vx:left?8.8:-8.8,vy:0,side,hue:Math.random()*360,r:5});
-    if(powerShot){g[shotsKey]=Math.max(0,remaining-1);if(g[shotsKey]===0){g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;g[cd]=5*FPS;}}
+    if(powerShot){
+      g[shotsKey]--;
+      if(g[shotsKey]===0){g[held]=null;g[expireKey]=0;g[cd]=5*FPS;}
+    }else{
+      g[cd]=5*FPS;
+    }
   }
   function requestGunShoot(side){if(!app.game||app.game.mode!=='GUN MODE')return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
   function giveGunPower(type,side){const g=app.game;if(type==='REVIVE'){const k=side==='LEFT'?'gunHeartsL':'gunHeartsR';g[k]=Math.min(5,g[k]+1);}else{const k=side==='LEFT'?'gunHeldL':'gunHeldR',ek=side==='LEFT'?'gunHeldExpireL':'gunHeldExpireR';if(!g[k]){g[k]=type;g[ek]=type==='SHIELD'?3*FPS:type==='DOUBLE'?10*FPS:type==='TRIPLE'?15*FPS:0;g[side==='LEFT'?'gunHeldShotsL':'gunHeldShotsR']=type==='DOUBLE'?2:type==='TRIPLE'?3:0;}}}
   function spawnGunPower(){const g=app.game;if(g.gunPowerups.length>=2)return;const types=g.gunHeartsL+g.gunHeartsR<=3?['DOUBLE','TRIPLE','SHIELD','REVIVE']:['DOUBLE','TRIPLE','SHIELD'];let x=W/2,y=H/2;for(let i=0;i<60;i++){x=rand(100,W-100);y=rand(65,H-65);if(g.balls.every(b=>Math.hypot(x-b.x-g.ballSize/2,y-b.y-g.ballSize/2)>85))break;}g.gunPowerups.push({x,y,type:choice(types),r:19});}
-  function damageGunPaddle(side){const g=app.game,left=side==='LEFT',hk=left?'gunHeartsL':'gunHeartsR',bk=left?'gunBrokenL':'gunBrokenR',sk=left?'gunShieldL':'gunShieldR';if(g[sk]>0||g[bk]>0)return;g[hk]=Math.max(0,g[hk]-1);g[bk]=42;const x=left?32:768,y=(left?g.leftY:g.rightY)+g.paddleH/2;for(let i=0;i<12;i++){const a=i*Math.PI/6;g.gunEffects.push({x,y,vx:Math.cos(a)*rand(1,4),vy:Math.sin(a)*rand(1,4),age:0,side});}if(!g[hk])point(left?1:-1);}
+  function clearGunPowerup(side){const g=app.game;if(!g)return;const suffix=side==='LEFT'?'L':'R';g['gunHeld'+suffix]=null;g['gunHeldShots'+suffix]=0;g['gunHeldExpire'+suffix]=0;}
+  function damageGunPaddle(side){const g=app.game,left=side==='LEFT',hk=left?'gunHeartsL':'gunHeartsR',bk=left?'gunBrokenL':'gunBrokenR',sk=left?'gunShieldL':'gunShieldR';if(g[sk]>0||g[bk]>0)return;g[hk]=Math.max(0,g[hk]-1);g[bk]=42;const x=left?32:768,y=(left?g.leftY:g.rightY)+g.paddleH/2;for(let i=0;i<12;i++){const a=i*Math.PI/6;g.gunEffects.push({x,y,vx:Math.cos(a)*rand(1,4),vy:Math.sin(a)*rand(1,4),age:0,side});}if(!g[hk]){clearGunPowerup(side);point(left?1:-1);}}
   function updateGunMode(){
     const g=app.game;for(const k of ['gunCooldownL','gunCooldownR','gunShieldL','gunShieldR','gunBrokenL','gunBrokenR'])if(g[k]>0)g[k]--;for(const side of ['L','R']){const ek='gunHeldExpire'+side,hk='gunHeld'+side,sk='gunHeldShots'+side;if(g[ek]>0&&--g[ek]===0){g[hk]=null;g[sk]=0;}}
     g.gunEffects.forEach(e=>{e.x+=e.vx;e.y+=e.vy;e.age++;});g.gunEffects=g.gunEffects.filter(e=>e.age<42);
@@ -1453,7 +1462,58 @@
   function movePaddles() {
     const g = app.game;
     if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
-    if(g.mode==='GUN MODE'){const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);else if(app.playerCount===2){mv('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});mv('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}else{mv('LEFT',app.localInput);if(g.gunBrokenR<=0){const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;const incoming=g.balls.filter(q=>q.vx>0).sort((a,b)=>b.x-a.x)[0];let targetY=H/2-g.paddleH/2;if(incoming){let predictedY=incoming.y+g.ballSize/2;const frames=Math.max(0,(W-39-g.ballSize-incoming.x)/Math.max(.1,incoming.vx));const span=H-g.ballSize;const raw=predictedY+incoming.vy*frames;const folded=((raw%(2*span))+2*span)%(2*span);predictedY=folded<=span?folded:2*span-folded;targetY=predictedY-g.paddleH/2;}const threats=g.gunBullets.filter(b=>b.side==='LEFT'&&b.vx>0&&b.x<W-20).map(b=>({y:b.y+b.vy*Math.max(0,(W-48-b.x)/b.vx),frames:Math.max(0,(W-48-b.x)/b.vx)})).filter(t=>t.frames<=Math.max(45,bot.reaction*2.5));if(threats.length){const danger=threats.sort((a,b)=>a.frames-b.frames)[0];const gap=g.paddleH/2+danger.y*0+g.ballSize/2+18;const choices=[clamp(danger.y-gap-g.paddleH/2,0,H-g.paddleH),clamp(danger.y+gap-g.paddleH/2,0,H-g.paddleH),0,H-g.paddleH];targetY=choices.sort((a,b)=>{const da=Math.abs(a+g.paddleH/2-danger.y),db=Math.abs(b+g.paddleH/2-danger.y);return db-da||Math.abs(a-targetY)-Math.abs(b-targetY);})[0];}const speed=bot.speed;g.rightY=clamp(g.rightY+clamp(targetY-g.rightY,-speed,speed),0,H-g.paddleH);}}return;}
+    if(g.mode==='GUN MODE'){
+      const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
+      if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}
+      else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);
+      else if(app.playerCount===2){mv('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});mv('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}
+      else{
+        mv('LEFT',app.localInput);
+        if(g.gunBrokenR<=0){
+          const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
+          const paddlePlane=W-39-g.ballSize, span=H-g.ballSize;
+          const foldY=(y)=>{const raw=((y%(2*span))+2*span)%(2*span);return raw<=span?raw:2*span-raw;};
+          const incoming=g.balls.filter(q=>q.vx>0).sort((a,b)=>b.x-a.x)[0];
+          let ballThreat=null;
+          if(incoming){
+            const frames=Math.max(0,(paddlePlane-incoming.x)/Math.max(.1,incoming.vx));
+            ballThreat={frames,y:foldY(incoming.y+g.ballSize/2+incoming.vy*frames)};
+          }
+          const bullets=g.gunBullets.filter(b=>b.side==='LEFT'&&b.vx>0&&b.x<W-20)
+            .map(b=>({frames:Math.max(0,(W-48-b.x)/Math.max(.1,b.vx)),y:foldY(b.y+b.vy*Math.max(0,(W-48-b.x)/Math.max(.1,b.vx)))}))
+            .filter(t=>t.frames<=Math.max(70,bot.reaction*3))
+            .sort((a,b)=>a.frames-b.frames);
+          let targetY=ballThreat?ballThreat.y-g.paddleH/2:H/2-g.paddleH/2;
+          if(bullets.length){
+            const bullet=bullets[0],ballFirst=ballThreat&&ballThreat.frames+bot.reaction<bullet.frames;
+            if(!ballFirst){
+              const clearance=g.paddleH/2+g.ballSize/2+16;
+              const candidates=[0,H-g.paddleH,
+                clamp(bullet.y-clearance-g.paddleH/2,0,H-g.paddleH),
+                clamp(bullet.y+clearance-g.paddleH/2,0,H-g.paddleH)];
+              // Choose the safest reachable position while retaining the best
+              // possible alignment with the ball's predicted return point.
+              targetY=candidates.sort((a,b)=>{
+                const score=y=>Math.abs(y+g.paddleH/2-bullet.y)*1.8-
+                  (ballThreat?Math.abs(y+g.paddleH/2-ballThreat.y)*.55:0)-
+                  Math.abs(y-g.rightY)*.08;
+                return score(b)-score(a);
+              })[0];
+            } else {
+              targetY=ballThreat.y-g.paddleH/2;
+            }
+          }
+          g.gunBotReactionTimer=Math.max(0,(g.gunBotReactionTimer||0)-1);
+          if(g.gunBotReactionTimer===0){
+            g.gunBotTargetY=clamp(targetY+rand(-bot.error*.18,bot.error*.18),0,H-g.paddleH);
+            g.gunBotReactionTimer=Math.max(2,bot.reaction);
+          }
+          const desired=clamp(g.gunBotTargetY??targetY,0,H-g.paddleH);
+          g.rightY=clamp(g.rightY+clamp(desired-g.rightY,-bot.speed,bot.speed),0,H-g.paddleH);
+        }
+      }
+      return;
+    }
     const leftH = paddleHeight('left');
     const rightH = paddleHeight('right');
     if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
@@ -1797,6 +1857,8 @@
   function point(direction) {
     const g = app.game;
 
+    if(g.mode==='GUN MODE') clearGunPowerup(direction===1?'LEFT':'RIGHT');
+
     if (direction === 1) g.scoreR++;
     else g.scoreL++;
 
@@ -2040,6 +2102,7 @@
 
       if (b.x + g.ballSize < 0) {
         if (g.mode === 'GUN MODE') {
+          clearGunPowerup('LEFT');
           g.gunHeartsL = Math.max(0, g.gunHeartsL - 1);
           loseLife('LEFT', g.gunHeartsL);
           if (g.gunHeartsL <= 0) { point(1); return; }
@@ -2078,6 +2141,7 @@
 
       } else if (b.x > W) {
         if (g.mode === 'GUN MODE') {
+          clearGunPowerup('RIGHT');
           g.gunHeartsR = Math.max(0, g.gunHeartsR - 1);
           loseLife('RIGHT', g.gunHeartsR);
           if (g.gunHeartsR <= 0) { point(-1); return; }
