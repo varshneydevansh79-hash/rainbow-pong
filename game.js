@@ -1257,8 +1257,9 @@
     const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR',expireKey=left?'gunHeldExpireL':'gunHeldExpireR';
     if(g[broken]>0)return;
     if(g[held]==='SHIELD'){g[left?'gunShieldL':'gunShieldR']=7*FPS;g[held]=null;g[expireKey]=0;return;}
-    if(g[cd]>0)return;
     const powerShot=g[held]==='DOUBLE'||g[held]==='TRIPLE';
+    // Bonus bullets can be fired immediately, even while the normal shot is cooling down.
+    if(!powerShot&&g[cd]>0)return;
     if(powerShot&&g[shotsKey]<=0){
       g[held]=null;g[expireKey]=0;g[cd]=5*FPS;
       return;
