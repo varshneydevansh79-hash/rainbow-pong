@@ -1138,6 +1138,8 @@
       : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
     const roundBallSpeed = BASE_SPEED * paceMultiplier;
     g.modeElapsedFrames = 0;
+    g.circularRadius = CIRCLE_R;
+    g.circularHitCount = 0;
     g.nextMultiSpawnFrame = 25 * FPS;
     g.nextDodgeSpawnFrame = 25 * FPS;
     g.roundBaseSpeed = roundBallSpeed;
@@ -1516,7 +1518,8 @@
     const g = app.game;
     // Match normal Pong: apply a small position change only while a key is held.
     // Releasing the key sets velocity to zero and leaves the paddle exactly in place.
-    const speed = (PADDLE_SPEED * 1.8) / CIRCLE_R;
+    const arenaRadius = g.circularRadius || CIRCLE_R;
+    const speed = (PADDLE_SPEED * 1.8) / arenaRadius;
     let leftMove = 0, rightMove = 0;
     const localVertical = ((app.localInput.down || app.pressed.has('s') || app.pressed.has('arrowdown')) ? 1 : 0) - ((app.localInput.up || app.pressed.has('w') || app.pressed.has('arrowup')) ? 1 : 0);
     const remoteVertical = (app.remoteInput.down ? 1 : 0) - (app.remoteInput.up ? 1 : 0);
@@ -1560,7 +1563,8 @@
       const vx = incoming.vx, vy = incoming.vy;
       const a = vx * vx + vy * vy;
       const bq = 2 * (px * vx + py * vy);
-      const cq = px * px + py * py - Math.pow(CIRCLE_R - g.ballSize / 2, 2);
+      const arenaRadius = g.circularRadius || CIRCLE_R;
+      const cq = px * px + py * py - Math.pow(arenaRadius - g.ballSize / 2, 2);
       const discriminant = bq * bq - 4 * a * cq;
       const t = discriminant >= 0 && a > 0 ? Math.max(0, (-bq + Math.sqrt(discriminant)) / (2 * a)) : 0;
       const targetAngle = circularAngleClamp(Math.atan2(py + vy * t, px + vx * t), 'right');
@@ -1573,7 +1577,7 @@
     }
   }
   function updateCircularBalls() {
-    const g = app.game, boundary = CIRCLE_R - g.ballSize / 2;
+    const g = app.game, arenaRadius = g.circularRadius || CIRCLE_R, boundary = arenaRadius - g.ballSize / 2;
     for (const b of [...g.balls]) {
       const oldX = b.x + g.ballSize / 2, oldY = b.y + g.ballSize / 2;
       b.x += b.vx; b.y += b.vy;
@@ -1585,7 +1589,7 @@
       const angle = Math.atan2(dy, dx);
       const side = Math.cos(angle) < 0 ? 'left' : 'right';
       const paddleAngle = side === 'left' ? g.leftAngle : g.rightAngle;
-      const halfSpan = CIRCULAR_PADDLE_HALF_ANGLE + Math.asin(Math.min(.99, (g.ballSize / 2) / CIRCLE_R));
+      const halfSpan = CIRCULAR_PADDLE_HALF_ANGLE + Math.asin(Math.min(.99, (g.ballSize / 2) / arenaRadius));
       if (Math.abs(wrapAngle(angle - paddleAngle)) <= halfSpan) {
         const nx = dx / distance, ny = dy / distance;
         const normalSpeed = b.vx * nx + b.vy * ny;
@@ -1593,10 +1597,15 @@
           b.vx -= 2 * normalSpeed * nx;
           b.vy -= 2 * normalSpeed * ny;
           const omega = side === 'left' ? g.leftAngularVelocity : g.rightAngularVelocity;
-          b.vx += -ny * omega * CIRCLE_R * .16;
-          b.vy += nx * omega * CIRCLE_R * .16;
-          const speed = Math.hypot(b.vx, b.vy), target = b.speed || g.roundBaseSpeed || BASE_SPEED;
-          b.vx *= target / speed; b.vy *= target / speed;
+          b.vx += -ny * omega * arenaRadius * .16;
+          b.vy += nx * omega * arenaRadius * .16;
+          const maxSpeed = (g.roundBaseSpeed || BASE_SPEED) * 1.8;
+          b.speed = Math.min(maxSpeed, (b.speed || g.roundBaseSpeed || BASE_SPEED) * 1.045);
+          g.circularHitCount = (g.circularHitCount || 0) + 1;
+          const bend = (g.circularHitCount % 2 === 0 ? 1 : -1) * .13;
+          const angleAfterHit = Math.atan2(b.vy, b.vx) + bend;
+          b.vx = Math.cos(angleAfterHit) * b.speed;
+          b.vy = Math.sin(angleAfterHit) * b.speed;
           b.x = CIRCLE_CX + nx * (boundary - 1) - g.ballSize / 2;
           b.y = CIRCLE_CY + ny * (boundary - 1) - g.ballSize / 2;
           b.lastHitter = side === 'left' ? 'LEFT' : 'RIGHT';
@@ -2076,6 +2085,9 @@
       g.countdown--;
     } else {
       g.modeElapsedFrames++;
+      if (g.mode === 'CIRCULAR MODE') {
+        g.circularRadius = Math.max(178, CIRCLE_R - (g.modeElapsedFrames / FPS) * 0.8);
+      }
 
       // Hidden active-play timers: paused and countdown frames do not count.
       if (g.mode !== 'SPEED BALL') {
@@ -2266,7 +2278,7 @@
     if(g.countdown>0){ctx.fillStyle='#15394a';ctx.font='bold 42px Arial';ctx.fillText(Math.ceil(g.countdown/FPS),mid,H/2+15);}ctx.restore();
   }
   function drawCircularMode() {
-    const g = app.game, cx = CIRCLE_CX, cy = CIRCLE_CY, r = CIRCLE_R;
+    const g = app.game, cx = CIRCLE_CX, cy = CIRCLE_CY, r = g.circularRadius || CIRCLE_R;
     ctx.save();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.fillStyle = '#15151f'; ctx.fill();
@@ -2477,6 +2489,8 @@
         boostInside: [...(b.boostInside || [])]
       })),
       modeElapsedFrames: g.modeElapsedFrames,
+      circularRadius: g.circularRadius,
+      circularHitCount: g.circularHitCount,
       nextMultiSpawnFrame: g.nextMultiSpawnFrame,
       nextDodgeSpawnFrame: g.nextDodgeSpawnFrame,
       roundBaseSpeed: g.roundBaseSpeed,
