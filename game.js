@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE', 'GUN MODE'
   ];
 
   const $ = s => document.querySelector(s);
@@ -177,6 +177,7 @@
     'AIR HOCKEY': 'Move anywhere on your half with mouse/touch or WASD and arrow keys. First to 2 goals wins the point.',
     'SHATTER PONG': 'Every paddle hit breaks off the shorter section. The longer section survives; a center hit cuts the paddle in half.',
     'CIRCULAR MODE': 'Curved paddles orbit the circular arena. W/S or Up/Down move clockwise/counterclockwise. Only paddles bounce the ball.',
+    'GUN MODE': 'Shoot rainbow bullets with Space or tap. Collect power-ups and protect your 5 hearts!',
   };
 
 
@@ -605,6 +606,8 @@
         renderLobby();
       }
     });
+
+    channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&app.game?.mode==='GUN MODE')gunShoot('RIGHT'); });
 
     channel.on('broadcast', { event: 'flap' }, ({ payload }) => {
       if (
@@ -1090,6 +1093,7 @@
 
       balls: [],
       boosts: [],
+      gunHeartsL:5, gunHeartsR:5, gunBullets:[], gunPowerups:[], gunEffects:[], gunCooldownL:0, gunCooldownR:0, gunHeldL:null, gunHeldR:null, gunShieldL:0, gunShieldR:0, gunBrokenL:0, gunBrokenR:0, gunNextSpawnFrame:15*FPS,
 
       juiceY: H / 2,
       juiceV: choice([-2.8, 2.8]),
@@ -1170,6 +1174,7 @@
 
     g.boosts = [];
     g.balls = [];
+    g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=15*FPS;
 
     if (g.mode === 'DONT HIT JUICE') {
       g.juiceLivesL = g.juiceLivesR = 2;
@@ -1241,6 +1246,36 @@
     setText(ui.modeLabel, 'MODE: ' + g.mode);
     setText(ui.hint, hints[g.mode]);
     setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
+  }
+
+
+  function gunShoot(side) {
+    const g=app.game;if(!g||g.mode!=='GUN MODE'||g.countdown>0)return;
+    const left=side==='LEFT',cd=left?'gunCooldownL':'gunCooldownR',held=left?'gunHeldL':'gunHeldR',broken=left?'gunBrokenL':'gunBrokenR';
+    if(g[cd]>0||g[broken]>0)return;
+    const count=g[held]==='TRIPLE'?3:g[held]==='DOUBLE'?2:1;g[held]=null;g[cd]=5*FPS;
+    for(let i=0;i<count;i++){const spread=(i-(count-1)/2)*12;g.gunBullets.push({x:left?41:759,y:(left?g.leftY:g.rightY)+g.paddleH/2+spread,vx:left?8.8:-8.8,vy:0,side,hue:Math.random()*360,r:5});}
+  }
+  function requestGunShoot(side){if(!app.game||app.game.mode!=='GUN MODE')return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
+  function giveGunPower(type,side){const g=app.game;if(type==='REVIVE'){const k=side==='LEFT'?'gunHeartsL':'gunHeartsR';g[k]=Math.min(5,g[k]+1);}else{const k=side==='LEFT'?'gunHeldL':'gunHeldR';if(!g[k])g[k]=type;}}
+  function spawnGunPower(){const g=app.game;if(g.gunPowerups.length>=2)return;const types=g.gunHeartsL+g.gunHeartsR<=3?['DOUBLE','TRIPLE','SHIELD','REVIVE']:['DOUBLE','TRIPLE','SHIELD'];let x=W/2,y=H/2;for(let i=0;i<60;i++){x=rand(100,W-100);y=rand(65,H-65);if(g.balls.every(b=>Math.hypot(x-b.x-g.ballSize/2,y-b.y-g.ballSize/2)>85))break;}g.gunPowerups.push({x,y,type:choice(types),r:19});}
+  function damageGunPaddle(side){const g=app.game,left=side==='LEFT',hk=left?'gunHeartsL':'gunHeartsR',bk=left?'gunBrokenL':'gunBrokenR',sk=left?'gunShieldL':'gunShieldR';if(g[sk]>0||g[bk]>0)return;g[hk]=Math.max(0,g[hk]-1);g[bk]=42;const x=left?32:768,y=(left?g.leftY:g.rightY)+g.paddleH/2;for(let i=0;i<12;i++){const a=i*Math.PI/6;g.gunEffects.push({x,y,vx:Math.cos(a)*rand(1,4),vy:Math.sin(a)*rand(1,4),age:0,side});}if(!g[hk])point(left?1:-1);}
+  function updateGunMode(){
+    const g=app.game;for(const k of ['gunCooldownL','gunCooldownR','gunShieldL','gunShieldR','gunBrokenL','gunBrokenR'])if(g[k]>0)g[k]--;
+    g.gunEffects.forEach(e=>{e.x+=e.vx;e.y+=e.vy;e.age++;});g.gunEffects=g.gunEffects.filter(e=>e.age<42);
+    for(const b of g.gunBullets){b.x+=b.vx;b.y+=b.vy;if(b.y<=b.r){b.y=b.r;b.vy=Math.abs(b.vy);}if(b.y>=H-b.r){b.y=H-b.r;b.vy=-Math.abs(b.vy);}}
+    for(let i=g.gunBullets.length-1;i>=0;i--){const b=g.gunBullets[i],other=g.gunBullets.find((q,j)=>j!==i&&q.side!==b.side&&Math.hypot(q.x-b.x,q.y-b.y)<b.r+q.r);if(other){g.gunEffects.push({x:b.x,y:b.y,vx:0,vy:0,age:0,side:'BOTH'});g.gunBullets=g.gunBullets.filter(q=>q!==b&&q!==other);continue;}if(b.side==='LEFT'&&b.x>=W-40&&b.y>=g.rightY&&b.y<=g.rightY+g.paddleH){damageGunPaddle('RIGHT');g.gunBullets.splice(i,1);}else if(b.side==='RIGHT'&&b.x<=40&&b.y>=g.leftY&&b.y<=g.leftY+g.paddleH){damageGunPaddle('LEFT');g.gunBullets.splice(i,1);}else if(b.x< -10||b.x>W+10)g.gunBullets.splice(i,1);}
+    for(const ball of g.balls){const cx=ball.x+g.ballSize/2,cy=ball.y+g.ballSize/2;const p=g.gunPowerups.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);if(p){if(ball.lastHitter)giveGunPower(p.type,ball.lastHitter);g.gunPowerups=g.gunPowerups.filter(q=>q!==p);g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}const bullet=g.gunBullets.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);if(bullet){ball.x=W/2-g.ballSize/2;ball.y=H/2-g.ballSize/2;const a=(Math.random()<.5?-1:1)*rand(.28,.62),v=ball.speed||BASE_SPEED;ball.vx=choice([-1,1])*v*Math.cos(a);ball.vy=v*Math.sin(a);g.gunBullets=g.gunBullets.filter(q=>q!==bullet);}}
+    if(g.modeElapsedFrames>=g.gunNextSpawnFrame&&g.gunPowerups.length<2){spawnGunPower();g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}
+    if(app.playerCount===1&&g.gunCooldownR<=0&&g.gunBrokenR<=0&&Math.random()<.018){const b=g.balls.find(q=>q.vx>0);if(b&&Math.abs(b.y+g.ballSize/2-g.rightY-g.paddleH/2)<115)gunShoot('RIGHT');}
+  }
+  function drawGunOverlay(){const g=app.game;const hearts=(x,n)=>{for(let i=0;i<5;i++){ctx.save();ctx.translate(x+i*19,25);ctx.scale(.62,.62);heartPath();ctx.fillStyle=i<n?'#ff315b':'#392431';ctx.strokeStyle='#ff9aaa';ctx.fill();ctx.stroke();ctx.restore();}};hearts(25,g.gunHeartsL);hearts(W-25-95,g.gunHeartsR);
+    for(const p of g.gunPowerups){ctx.save();ctx.translate(p.x,p.y);ctx.beginPath();ctx.arc(0,0,p.r,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.12)';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 14px Arial';ctx.fillText(p.type==='DOUBLE'?'●●':p.type==='TRIPLE'?'●●●':p.type==='SHIELD'?'⬡':'♥',0,1);ctx.restore();}
+    for(const b of g.gunBullets){ctx.save();ctx.fillStyle='hsl('+b.hue+' 100% 60%)';ctx.shadowBlur=14;ctx.shadowColor=ctx.fillStyle;ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,Math.PI*2);ctx.fill();ctx.restore();}
+    for(const e of g.gunEffects){ctx.save();ctx.globalAlpha=1-e.age/42;ctx.fillStyle=e.side==='LEFT'?'#35d9ff':e.side==='RIGHT'?'#ff35bd':'#fff';ctx.beginPath();ctx.arc(e.x,e.y,Math.max(1,5-e.age*.1),0,Math.PI*2);ctx.fill();ctx.restore();}
+    if(g.gunShieldL>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(17,g.leftY-7,30,g.paddleH+14);}if(g.gunShieldR>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(W-47,g.rightY-7,30,g.paddleH+14);}
+    if(g.gunBrokenL<=0)drawPaddle(25,g.leftY,g.paddleH,0);if(g.gunBrokenR<=0)drawPaddle(W-39,g.rightY,g.paddleH,.66);
+    ctx.fillStyle='#fff';ctx.font='bold 12px Arial';ctx.textAlign='left';ctx.fillText(g.gunCooldownL>0?'COOLDOWN '+(g.gunCooldownL/FPS).toFixed(1)+'s':(g.gunHeldL||'READY'),25,H-14);ctx.textAlign='right';ctx.fillText(g.gunCooldownR>0?'COOLDOWN '+(g.gunCooldownR/FPS).toFixed(1)+'s':(g.gunHeldR||'READY'),W-25,H-14);
   }
 
   function createTimedBall(dir, yOffset = 0) {
@@ -1399,6 +1434,7 @@
   function movePaddles() {
     const g = app.game;
     if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
+    if(g.mode==='GUN MODE'){const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);else if(app.playerCount===2){mv('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});mv('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}else{mv('LEFT',app.localInput);const b=g.balls.find(q=>q.vx>0);if(b)g.rightY=clamp(g.rightY+clamp(b.y+g.ballSize/2-g.rightY-g.paddleH/2,-AI_SPEED,AI_SPEED),0,H-g.paddleH);}return;}
     const leftH = paddleHeight('left');
     const rightH = paddleHeight('right');
     if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
@@ -2133,6 +2169,7 @@
       }
 
       movePaddles();
+      if(g.mode==='GUN MODE') updateGunMode();
 
       if (g.mode === 'AIR HOCKEY') {
         updateAirHockeyPuck();
@@ -2414,8 +2451,8 @@
       drawFlappyWings(25, g.leftY, g.paddleH, 'left', g.leftWing, 0);
       drawFlappyWings(W - 25 - PW, g.rightY, g.paddleH, 'right', g.rightWing, .66);
     }
-    drawPaddle(25, g.leftY, paddleHeight('left'), 0);
-    drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66);
+    if(g.mode==='GUN MODE') drawGunOverlay();
+    else { drawPaddle(25, g.leftY, paddleHeight('left'), 0); drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66); }
     (g.shatterPieces || []).forEach(piece => {
       const progress = piece.age / 45;
       ctx.save();
@@ -2470,6 +2507,7 @@
     return {
       style: g.style,
       mode: g.mode,
+      gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
       roundNumber: g.roundNumber,
       recentModes: [...(g.recentModes || [])],
 
@@ -2688,6 +2726,7 @@
       e.preventDefault();
     }
 
+    if(e.key===' '&&!e.repeat&&app.game?.mode==='GUN MODE')requestGunShoot(app.room&&!app.isHost?'RIGHT':'LEFT');
     setKey(e.key, true);
     app.pressed.add(e.key.toLowerCase());
   });
@@ -2717,7 +2756,8 @@
   });
 
   ui.canvas.addEventListener('click', () => {
-    if (app.game?.mode === 'FLAPPY BIRD') {
+    if(app.game?.mode==='GUN MODE')requestGunShoot(app.room&&!app.isHost?'RIGHT':'LEFT');
+    else if (app.game?.mode === 'FLAPPY BIRD') {
       if (app.room && !app.isHost) flap('right');
       else flap('left');
     }
@@ -2726,7 +2766,8 @@
   ui.canvas.addEventListener('touchstart', e => {
     e.preventDefault();
 
-    if (app.game?.mode === 'FLAPPY BIRD') {
+    if(app.game?.mode==='GUN MODE')requestGunShoot(app.room&&!app.isHost?'RIGHT':'LEFT');
+    else if (app.game?.mode === 'FLAPPY BIRD') {
       if (app.room && !app.isHost) flap('right');
       else flap('left');
     } else if (e.touches[0]) {
