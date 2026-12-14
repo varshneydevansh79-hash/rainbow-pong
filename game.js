@@ -1599,8 +1599,7 @@
           const omega = side === 'left' ? g.leftAngularVelocity : g.rightAngularVelocity;
           b.vx += -ny * omega * arenaRadius * .16;
           b.vy += nx * omega * arenaRadius * .16;
-          const maxSpeed = (g.roundBaseSpeed || BASE_SPEED) * 1.8;
-          b.speed = Math.min(maxSpeed, (b.speed || g.roundBaseSpeed || BASE_SPEED) * 1.045);
+          accelerateOnPaddleHit(b);
           g.circularHitCount = (g.circularHitCount || 0) + 1;
           const bend = (g.circularHitCount % 2 === 0 ? 1 : -1) * .13;
           const angleAfterHit = Math.atan2(b.vy, b.vx) + bend;
@@ -1639,8 +1638,17 @@
     g[yKey] = clamp(g[yKey], 0, H - keptH);
   }
 
+  function accelerateOnPaddleHit(ball) {
+    const g = app.game;
+    if (g.mode === 'SPEED BALL') return;
+    const timedMultiplier = g.speedRampMultiplier || 1;
+    const speedLimit = (g.roundBaseSpeed || BASE_SPEED) * timedMultiplier * 1.8;
+    ball.speed = Math.min(speedLimit, (ball.speed || g.roundBaseSpeed || BASE_SPEED) * 1.045);
+  }
+
   function bounce(ball, y, dir, side) {
     const g = app.game;
+    accelerateOnPaddleHit(ball);
     const h = paddleHeight(side);
     const center = y + h / 2;
 
@@ -2091,7 +2099,7 @@
 
       // Hidden active-play timers: paused and countdown frames do not count.
       if (g.mode !== 'SPEED BALL') {
-        const rampPercent = Math.min(50, Math.floor(g.modeElapsedFrames / (5 * FPS)) * 4);
+        const rampPercent = Math.min(80, Math.floor(g.modeElapsedFrames / (5 * FPS)) * 8);
         const nextMultiplier = 1 + rampPercent / 100;
         if (nextMultiplier > g.speedRampMultiplier) {
           const ratio = nextMultiplier / g.speedRampMultiplier;
