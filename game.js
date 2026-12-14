@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE'
   ];
 
   const $ = s => document.querySelector(s);
@@ -97,7 +97,6 @@
     leaveBtn: byId('leave-button'),
     normalBtn: byId('normal-button'),
     chaosBtn: byId('chaos-button'),
-    circularBtn: byId('circular-button'),
     backBtn: byId('back-button'),
     mainMenuBtn: byId('menu-button'),
     playAgainBtn: byId('play-again-button'),
@@ -748,8 +747,7 @@
     app.matchStarted = true;
 
     const normalizedMode = String(mode || 'normal').toLowerCase();
-    const style = normalizedMode === 'chaos' ? 'CHAOS'
-      : normalizedMode === 'circular' ? 'CIRCULAR' : 'NORMAL';
+    const style = normalizedMode === 'normal' ? 'NORMAL' : 'CHAOS';
 
     startMatch(style, matchId);
   }
@@ -1120,8 +1118,6 @@
 
     if (g.style === 'NORMAL') {
       g.mode = 'NORMAL';
-    } else if (g.style === 'CIRCULAR') {
-      g.mode = 'CIRCULAR MODE';
     } else {
       // A mode may return only after two different modes have intervened.
       const blocked = new Set(g.recentModes.slice(-2));
@@ -2790,15 +2786,6 @@
       startHostedGame();
     } else {
       startMatch('CHAOS');
-    }
-  });
-
-  ui.circularBtn?.addEventListener('click', () => {
-    app.gameMode = 'CIRCULAR';
-    if (app.room && app.isHost) {
-      startHostedGame();
-    } else {
-      startMatch('CIRCULAR');
     }
   });
 
