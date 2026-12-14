@@ -1093,7 +1093,7 @@
 
       balls: [],
       boosts: [],
-      gunHeartsL:5, gunHeartsR:5, gunBullets:[], gunPowerups:[], gunEffects:[], gunCooldownL:0, gunCooldownR:0, gunHeldL:null, gunHeldR:null, gunHeldExpireL:0, gunHeldExpireR:0, gunShieldL:0, gunShieldR:0, gunBrokenL:0, gunBrokenR:0, gunNextSpawnFrame:15*FPS,
+      gunHeartsL:5, gunHeartsR:5, gunBullets:[], gunPowerups:[], gunEffects:[], gunCooldownL:0, gunCooldownR:0, gunHeldL:null, gunHeldR:null, gunHeldExpireL:0, gunHeldExpireR:0, gunShieldL:0, gunShieldR:0, gunBrokenL:0, gunBrokenR:0, gunNextSpawnFrame:10*FPS,
 
       juiceY: H / 2,
       juiceV: choice([-2.8, 2.8]),
@@ -1176,7 +1176,7 @@
 
     g.boosts = [];
     g.balls = [];
-    g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunHeldShotsL=g.gunHeldShotsR=0; g.gunHeldExpireL=g.gunHeldExpireR=0; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=15*FPS;
+    g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunHeldShotsL=g.gunHeldShotsR=0; g.gunHeldExpireL=g.gunHeldExpireR=0; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=10*FPS;
 
     if (g.mode === 'DONT HIT JUICE') {
       g.juiceLivesL = g.juiceLivesR = 2;
