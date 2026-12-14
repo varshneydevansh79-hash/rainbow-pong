@@ -1513,8 +1513,8 @@
   }
   function moveCircularPaddles() {
     const g = app.game;
-    // Circular paddles use direct, continuous angular movement. A larger
-    // tangential speed makes the arc responsive instead of sluggish.
+    // Match normal Pong: apply a small position change only while a key is held.
+    // Releasing the key sets velocity to zero and leaves the paddle exactly in place.
     const speed = (PADDLE_SPEED * 1.8) / CIRCLE_R;
     let leftMove = 0, rightMove = 0;
     const localVertical = ((app.localInput.down || app.pressed.has('s') || app.pressed.has('arrowdown')) ? 1 : 0) - ((app.localInput.up || app.pressed.has('w') || app.pressed.has('arrowup')) ? 1 : 0);
@@ -1529,42 +1529,48 @@
       leftMove = (app.pressed.has('s') ? 1 : 0) - (app.pressed.has('w') ? 1 : 0);
       rightMove = (app.pressed.has('arrowdown') ? 1 : 0) - (app.pressed.has('arrowup') ? 1 : 0);
     } else {
-      // Keyboard-only movement for the test mode. With no key held, the
-      // paddle keeps its current angle instead of chasing the mouse pointer.
+      leftMove = localVertical;
+    }
+
+    // Left paddle: change its angle only on an active movement command.
+    // The left-side sign is reversed because of the circle's screen coordinates.
+    g.leftAngularVelocity = -leftMove * speed;
+    if (leftMove !== 0) {
+      g.leftAngle = circularAngleClamp(g.leftAngle + g.leftAngularVelocity, 'left');
+    }
+
+    if (app.playerCount === 2 || app.room) {
+      // Human-controlled right paddle follows the same key-press-only rule.
+      g.rightAngularVelocity = rightMove * speed;
+      if (rightMove !== 0) {
+        g.rightAngle = circularAngleClamp(g.rightAngle + g.rightAngularVelocity, 'right');
+      }
+    } else {
+      // Bot only moves when a ball is approaching; otherwise it holds position.
       const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
       const incoming = g.balls.filter(b => b.vx > 0).sort((a, b) => b.x - a.x)[0];
-      let targetAngle = 0;
-      if (incoming) {
-        const px = incoming.x + g.ballSize / 2 - CIRCLE_CX;
-        const py = incoming.y + g.ballSize / 2 - CIRCLE_CY;
-        const vx = incoming.vx, vy = incoming.vy;
-        const a = vx * vx + vy * vy;
-        const bq = 2 * (px * vx + py * vy);
-        const cq = px * px + py * py - Math.pow(CIRCLE_R - g.ballSize / 2, 2);
-        const discriminant = bq * bq - 4 * a * cq;
-        const t = discriminant >= 0 && a > 0 ? Math.max(0, (-bq + Math.sqrt(discriminant)) / (2 * a)) : 0;
-        targetAngle = Math.atan2(py + vy * t, px + vx * t);
+      if (!incoming) {
+        g.rightAngularVelocity = 0;
+        return;
       }
-      targetAngle = circularAngleClamp(targetAngle, 'right');
+
+      const px = incoming.x + g.ballSize / 2 - CIRCLE_CX;
+      const py = incoming.y + g.ballSize / 2 - CIRCLE_CY;
+      const vx = incoming.vx, vy = incoming.vy;
+      const a = vx * vx + vy * vy;
+      const bq = 2 * (px * vx + py * vy);
+      const cq = px * px + py * py - Math.pow(CIRCLE_R - g.ballSize / 2, 2);
+      const discriminant = bq * bq - 4 * a * cq;
+      const t = discriminant >= 0 && a > 0 ? Math.max(0, (-bq + Math.sqrt(discriminant)) / (2 * a)) : 0;
+      const targetAngle = circularAngleClamp(Math.atan2(py + vy * t, px + vx * t), 'right');
       const delta = wrapAngle(targetAngle - g.rightAngle);
       const botStep = (bot.speed / CIRCLE_R) * Math.sign(delta);
       g.rightAngularVelocity = Math.abs(delta) < Math.abs(botStep) ? delta : botStep;
-    }
-
-    // On the left half of a circle, increasing screen-space angle travels up;
-    // invert that side so DOWN always moves the paddle down on both sides.
-    if (app.playerCount !== 1 || app.room || leftMove !== 0) {
-      g.leftAngularVelocity = -leftMove * speed;
-      g.leftAngle = circularAngleClamp(g.leftAngle + g.leftAngularVelocity, 'left');
-    }
-    if (app.playerCount === 2 || app.room) {
-      g.rightAngularVelocity = rightMove * speed;
-      g.rightAngle = circularAngleClamp(g.rightAngle + g.rightAngularVelocity, 'right');
-    } else {
-      g.rightAngle = circularAngleClamp(g.rightAngle + g.rightAngularVelocity, 'right');
+      if (Math.abs(delta) > 0.0001) {
+        g.rightAngle = circularAngleClamp(g.rightAngle + g.rightAngularVelocity, 'right');
+      }
     }
   }
-
   function updateCircularBalls() {
     const g = app.game, boundary = CIRCLE_R - g.ballSize / 2;
     for (const b of [...g.balls]) {
