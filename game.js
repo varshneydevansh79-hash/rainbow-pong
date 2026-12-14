@@ -1878,6 +1878,31 @@
     if (ball.y < 0) { ball.y = 0; ball.vy = Math.abs(ball.vy) * .94; }
     if (ball.y + g.ballSize > H) { ball.y = H - g.ballSize; ball.vy = -Math.abs(ball.vy) * .94; }
 
+    // Fixed circular bumpers add obstacles to the putting lanes.
+    const bumpers = [
+      { x: W * .34, y: H * .31, r: 19 },
+      { x: W * .50, y: H * .69, r: 21 },
+      { x: W * .66, y: H * .31, r: 19 },
+      { x: W * .76, y: H * .70, r: 17 }
+    ];
+    const bx = ball.x + g.ballSize / 2;
+    const by = ball.y + g.ballSize / 2;
+    for (const bumper of bumpers) {
+      const dx = bx - bumper.x, dy = by - bumper.y;
+      const distance = Math.hypot(dx, dy);
+      const minDistance = bumper.r + g.ballSize / 2;
+      if (distance < minDistance && distance > .001) {
+        const nx = dx / distance, ny = dy / distance;
+        ball.x = bumper.x + nx * (minDistance + .5) - g.ballSize / 2;
+        ball.y = bumper.y + ny * (minDistance + .5) - g.ballSize / 2;
+        const dot = ball.vx * nx + ball.vy * ny;
+        if (dot < 0) {
+          ball.vx = (ball.vx - 2 * dot * nx) * .88;
+          ball.vy = (ball.vy - 2 * dot * ny) * .88;
+        }
+      }
+    }
+
     const holeY = H / 2;
     const ballY = ball.y + g.ballSize / 2;
     const nearGoal = isLeft ? ball.x + g.ballSize >= W - 3 : ball.x <= 3;
@@ -1920,16 +1945,32 @@
     ctx.strokeRect(8, 8, W - 16, H - 16);
     ctx.setLineDash([8, 12]); ctx.beginPath(); ctx.moveTo(W / 2, 18); ctx.lineTo(W / 2, H - 18); ctx.stroke(); ctx.setLineDash([]);
 
-    for (const x of [18, W - 18]) {
+    // Show only the active player's end: the other player spectates.
+    const activeLeft = g.golfActiveSide === 'LEFT';
+    const holeX = activeLeft ? 18 : W - 18;
+    ctx.save();
+    ctx.shadowBlur = 24; ctx.shadowColor = '#ffe45c';
+    ctx.fillStyle = '#050812'; ctx.strokeStyle = '#ffe45c'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(holeX, H / 2, 24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.restore();
+
+    if (activeLeft) drawPaddle(25, g.leftY, paddleHeight('left'), 0);
+    else drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66);
+
+    // Four solid, circular course bumpers.
+    const bumpers = [
+      { x: W * .34, y: H * .31, r: 19 },
+      { x: W * .50, y: H * .69, r: 21 },
+      { x: W * .66, y: H * .31, r: 19 },
+      { x: W * .76, y: H * .70, r: 17 }
+    ];
+    for (const bumper of bumpers) {
       ctx.save();
-      ctx.shadowBlur = 24; ctx.shadowColor = '#ffe45c';
-      ctx.fillStyle = '#050812'; ctx.strokeStyle = '#ffe45c'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.ellipse(x, H / 2, 15, 43, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.shadowBlur = 13; ctx.shadowColor = '#42e8ff';
+      ctx.fillStyle = '#102d45'; ctx.strokeStyle = '#42e8ff'; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(bumper.x, bumper.y, bumper.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.restore();
     }
-
-    drawPaddle(25, g.leftY, paddleHeight('left'), 0);
-    drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66);
 
     const ball = g.balls[0];
     if (ball) {
@@ -1946,9 +1987,9 @@
 
     ctx.textAlign = 'center';
     ctx.font = 'bold 17px Arial'; ctx.fillStyle = '#55eaff';
-    ctx.fillText('P1  ' + g.golfStrokesL + ' STROKES' + (g.golfSunkL ? '  ✓' : ''), W / 4, 34);
+    ctx.fillText('P1  ' + g.golfStrokesL + ' STROKES' + (g.golfSunkL ? '  ✓' : '') + (activeLeft ? '  • PUTTING' : '  • SPECTATING'), W / 4, 34);
     ctx.fillStyle = '#ff68c7';
-    ctx.fillText('P2  ' + g.golfStrokesR + ' STROKES' + (g.golfSunkR ? '  ✓' : ''), W * 3 / 4, 34);
+    ctx.fillText('P2  ' + g.golfStrokesR + ' STROKES' + (g.golfSunkR ? '  ✓' : '') + (!activeLeft ? '  • PUTTING' : '  • SPECTATING'), W * 3 / 4, 34);
     ctx.font = 'bold 13px Arial'; ctx.fillStyle = '#fff';
     ctx.fillText(g.golfTieFrames > 0 ? 'TIE — RUN IT BACK!' : (g.golfActiveSide === 'LEFT' ? 'PLAYER 1 PUTTING' : 'PLAYER 2 PUTTING'), W / 2, H - 20);
     ctx.font = 'bold 12px Arial'; ctx.fillStyle = 'rgba(255,255,255,.68)';
