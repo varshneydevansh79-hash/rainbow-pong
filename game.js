@@ -1261,7 +1261,7 @@
     const powerShot=g[held]==='DOUBLE'||g[held]==='TRIPLE';
     const remaining=g[shotsKey]||1;
     // Each click fires one projectile; power-up rounds have a short inter-shot delay.
-    g[cd]=powerShot?Math.round(.35*FPS):5*FPS;
+    g[cd]=powerShot?0:5*FPS;
     const spawnX=left?48:752,spawnY=(left?g.leftY:g.rightY)+g.paddleH/2;
     g.gunBullets.push({x:spawnX,y:spawnY,prevX:spawnX,prevY:spawnY,vx:left?8.8:-8.8,vy:0,side,hue:Math.random()*360,r:5});
     if(powerShot){g[shotsKey]=Math.max(0,remaining-1);if(g[shotsKey]===0){g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;}}
@@ -1279,28 +1279,21 @@
       const cx=ball.x+g.ballSize/2,cy=ball.y+g.ballSize/2;
       const p=g.gunPowerups.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);
       if(p&&ball.lastHitter){const heldKey=ball.lastHitter==='LEFT'?'gunHeldL':'gunHeldR';if(p.type==='REVIVE'||!g[heldKey]){giveGunPower(p.type,ball.lastHitter);g.gunPowerups=g.gunPowerups.filter(q=>q!==p);g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}}
-      // Swept relative-motion test: catches a bullet and ball crossing between frames.
-      const bullet=g.gunBullets.find(q=>{
-        const ballStartX=(ball.prevX??ball.x)+g.ballSize/2;
-        const ballStartY=(ball.prevY??ball.y)+g.ballSize/2;
-        const sx=(q.prevX??q.x)-ballStartX,sy=(q.prevY??q.y)-ballStartY;
-        const ex=q.x-cx,ey=q.y-cy;
-        const dx=ex-sx,dy=ey-sy,len=dx*dx+dy*dy;
-        const t=len>0?clamp(-(sx*dx+sy*dy)/len,0,1):0;
-        return Math.hypot(sx+dx*t,sy+dy*t)<q.r+g.ballSize/2;
-      });
-      if(bullet){ball.x=W/2-g.ballSize/2;ball.y=H/2-g.ballSize/2;const a=(Math.random()<.5?-1:1)*rand(.28,.62),v=ball.speed||BASE_SPEED;ball.vx=choice([-1,1])*v*Math.cos(a);ball.vy=v*Math.sin(a);g.gunBullets=g.gunBullets.filter(q=>q!==bullet);}
+      // Gun bullets intentionally pass through the ball without affecting either object.
     }
     if(g.modeElapsedFrames>=g.gunNextSpawnFrame&&g.gunPowerups.length<2){spawnGunPower();g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}
     if(app.playerCount===1&&g.gunCooldownR<=0&&g.gunBrokenR<=0&&Math.random()<.018){const b=g.balls.find(q=>q.vx>0);if(b&&Math.abs(b.y+g.ballSize/2-g.rightY-g.paddleH/2)<115)gunShoot('RIGHT');}
   }
   function drawRainbowBullet(x,y,direction,scale=1,alpha=1){ctx.save();ctx.translate(x,y);ctx.scale(direction*scale,scale);ctx.globalAlpha=alpha;const grad=ctx.createLinearGradient(-11,0,11,0);[['0%','#ff315b'],['18%','#ff9d35'],['35%','#ffe84d'],['52%','#55ed86'],['69%','#28dfff'],['84%','#6475ff'],['100%','#c45bff']].forEach(([p,c])=>grad.addColorStop(parseFloat(p)/100,c));ctx.shadowBlur=13;ctx.shadowColor='#7deaff';ctx.fillStyle=grad;ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.2;ctx.beginPath();ctx.moveTo(-12,-4);ctx.lineTo(5,-4);ctx.lineTo(12,0);ctx.lineTo(5,4);ctx.lineTo(-12,4);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='rgba(255,255,255,.85)';ctx.fillRect(-10,-1,5,2);ctx.restore();}
   function drawGunOverlay(){const g=app.game;if(g.countdown>0){ctx.save();ctx.fillStyle='rgba(5,8,24,.55)';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 76px Arial';ctx.shadowBlur=24;ctx.shadowColor='#ff4fd8';ctx.fillStyle='#fff';ctx.fillText(String(Math.ceil(g.countdown/FPS)),W/2,H/2);ctx.restore();}const hearts=(x,n)=>{for(let i=0;i<5;i++){ctx.save();ctx.translate(x+i*19,25);ctx.scale(.62,.62);heartPath();ctx.fillStyle=i<n?'#ff315b':'#392431';ctx.strokeStyle='#ff9aaa';ctx.fill();ctx.stroke();ctx.restore();}};hearts(25,g.gunHeartsL);hearts(W-25-95,g.gunHeartsR);
-    for(const p of g.gunPowerups){ctx.save();ctx.translate(p.x,p.y);ctx.beginPath();ctx.arc(0,0,p.r,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.12)';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.fill();ctx.stroke();ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 14px Arial';ctx.fillText(p.type==='DOUBLE'?'●●':p.type==='TRIPLE'?'●●●':p.type==='SHIELD'?'⬡':'♥',0,1);ctx.restore();}
+     for(const p of g.gunPowerups){ctx.save();ctx.translate(p.x,p.y);ctx.beginPath();ctx.arc(0,0,p.r,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,.12)';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.fill();ctx.stroke();if(p.type==='REVIVE'){ctx.save();ctx.scale(.78,.78);heartPath();ctx.fillStyle='#ff263f';ctx.strokeStyle='#ff9aaa';ctx.lineWidth=1.8;ctx.shadowBlur=12;ctx.shadowColor='#ff263f';ctx.fill();ctx.stroke();ctx.restore();}else if(p.type==='SHIELD'){ctx.beginPath();ctx.moveTo(0,-12);ctx.lineTo(10,-8);ctx.lineTo(9,2);ctx.quadraticCurveTo(7,10,0,14);ctx.quadraticCurveTo(-7,10,-9,2);ctx.lineTo(-10,-8);ctx.closePath();ctx.fillStyle='#39dfff';ctx.strokeStyle='#b8f7ff';ctx.lineWidth=2;ctx.shadowBlur=14;ctx.shadowColor='#28dfff';ctx.fill();ctx.stroke();}else{ctx.fillStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 14px Arial';ctx.fillText(p.type==='DOUBLE'?'●●':'●●●',0,1);}ctx.restore();}
     for(const b of g.gunBullets)drawRainbowBullet(b.x,b.y,b.side==='LEFT'?1:-1,1.25);
     for(const e of g.gunEffects){ctx.save();if(e.explosion){const t=e.age/42,fade=1-t,radius=8+t*42;ctx.globalAlpha=fade;const glow=ctx.createRadialGradient(e.x,e.y,1,e.x,e.y,radius);glow.addColorStop(0,'#fff');glow.addColorStop(.22,'#fff36b');glow.addColorStop(.52,'#ff55d8');glow.addColorStop(1,'rgba(80,210,255,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(e.x,e.y,radius,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3*(1-t)+.5;ctx.beginPath();ctx.arc(e.x,e.y,8+t*34,0,Math.PI*2);ctx.stroke();for(let k=0;k<12;k++){const a=k*Math.PI/6+e.age*.035,rr=radius*(.62+.12*Math.sin(e.age*.3+k));ctx.fillStyle=['#ff4f9a','#ffd84a','#53eaff','#a879ff'][k%4];ctx.beginPath();ctx.arc(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,Math.max(.8,3*(1-t)),0,Math.PI*2);ctx.fill();}}else{ctx.globalAlpha=1-e.age/42;ctx.fillStyle=e.side==='LEFT'?'#35d9ff':e.side==='RIGHT'?'#ff35bd':'#fff';ctx.beginPath();ctx.arc(e.x,e.y,Math.max(1,5-e.age*.1),0,Math.PI*2);ctx.fill();}ctx.restore();}
     if(g.gunShieldL>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(17,g.leftY-7,30,g.paddleH+14);}if(g.gunShieldR>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(W-47,g.rightY-7,30,g.paddleH+14);}
-    if(g.gunBrokenL<=0){drawPaddle(25,g.leftY,g.paddleH,0);if(g.countdown<=0&&g.gunCooldownL<=0&&g.gunHeldL!=='SHIELD')drawRainbowBullet(49,g.leftY+g.paddleH/2,1,.82,.98);if(g.gunHeldShotsL>0){ctx.save();ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('×'+g.gunHeldShotsL,51,g.leftY-9);ctx.restore();}}
+     const drawAmmoPreview=(left)=>{const side=left?'L':'R',held=g['gunHeld'+side],remaining=g['gunHeldShots'+side]||0,cooldown=g['gunCooldown'+side],broken=g['gunBroken'+side],y=(left?g.leftY:g.rightY)+g.paddleH/2,x=left?49:W-49,dir=left?1:-1;if(broken>0||g.countdown>0||held==='SHIELD')return;const count=remaining>0?remaining:(cooldown<=0?1:0);for(let n=0;n<count;n++){const offset=(n-(count-1)/2)*11;drawRainbowBullet(x,y+offset,dir,.82,.98);}}; 
+     if(g.gunBrokenL<=0)drawPaddle(25,g.leftY,g.paddleH,0);
+     if(g.gunBrokenR<=0)drawPaddle(W-39,g.rightY,g.paddleH,.66);
+     drawAmmoPreview(true);drawAmmoPreview(false);
     if(g.gunBrokenR<=0){drawPaddle(W-39,g.rightY,g.paddleH,.66);if(g.countdown<=0&&g.gunCooldownR<=0&&g.gunHeldR!=='SHIELD')drawRainbowBullet(W-49,g.rightY+g.paddleH/2,-1,.82,.98);if(g.gunHeldShotsR>0){ctx.save();ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('×'+g.gunHeldShotsR,W-51,g.rightY-9);ctx.restore();}}
   }
 
