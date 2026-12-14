@@ -1294,7 +1294,7 @@
      if(g.gunBrokenL<=0)drawPaddle(25,g.leftY,g.paddleH,0);
      if(g.gunBrokenR<=0)drawPaddle(W-39,g.rightY,g.paddleH,.66);
      drawAmmoPreview(true);drawAmmoPreview(false);
-    if(g.gunBrokenR<=0){drawPaddle(W-39,g.rightY,g.paddleH,.66);if(g.countdown<=0&&g.gunCooldownR<=0&&g.gunHeldR!=='SHIELD')drawRainbowBullet(W-49,g.rightY+g.paddleH/2,-1,.82,.98);if(g.gunHeldShotsR>0){ctx.save();ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('×'+g.gunHeldShotsR,W-51,g.rightY-9);ctx.restore();}}
+
   }
 
   function createTimedBall(dir, yOffset = 0) {
@@ -1453,7 +1453,7 @@
   function movePaddles() {
     const g = app.game;
     if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
-    if(g.mode==='GUN MODE'){const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);else if(app.playerCount===2){mv('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});mv('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}else{mv('LEFT',app.localInput);const b=g.balls.find(q=>q.vx>0);if(b)g.rightY=clamp(g.rightY+clamp(b.y+g.ballSize/2-g.rightY-g.paddleH/2,-AI_SPEED,AI_SPEED),0,H-g.paddleH);}return;}
+    if(g.mode==='GUN MODE'){const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);else if(app.playerCount===2){mv('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});mv('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}else{mv('LEFT',app.localInput);if(g.gunBrokenR<=0){const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;const incoming=g.balls.filter(q=>q.vx>0).sort((a,b)=>b.x-a.x)[0];let targetY=H/2-g.paddleH/2;if(incoming){let predictedY=incoming.y+g.ballSize/2;const frames=Math.max(0,(W-39-g.ballSize-incoming.x)/Math.max(.1,incoming.vx));const span=H-g.ballSize;const raw=predictedY+incoming.vy*frames;const folded=((raw%(2*span))+2*span)%(2*span);predictedY=folded<=span?folded:2*span-folded;targetY=predictedY-g.paddleH/2;}const threats=g.gunBullets.filter(b=>b.side==='LEFT'&&b.vx>0&&b.x<W-20).map(b=>({y:b.y+b.vy*Math.max(0,(W-48-b.x)/b.vx),frames:Math.max(0,(W-48-b.x)/b.vx)})).filter(t=>t.frames<=Math.max(45,bot.reaction*2.5));if(threats.length){const danger=threats.sort((a,b)=>a.frames-b.frames)[0];const gap=g.paddleH/2+danger.y*0+g.ballSize/2+18;const choices=[clamp(danger.y-gap-g.paddleH/2,0,H-g.paddleH),clamp(danger.y+gap-g.paddleH/2,0,H-g.paddleH),0,H-g.paddleH];targetY=choices.sort((a,b)=>{const da=Math.abs(a+g.paddleH/2-danger.y),db=Math.abs(b+g.paddleH/2-danger.y);return db-da||Math.abs(a-targetY)-Math.abs(b-targetY);})[0];}const speed=bot.speed;g.rightY=clamp(g.rightY+clamp(targetY-g.rightY,-speed,speed),0,H-g.paddleH);}}return;}
     const leftH = paddleHeight('left');
     const rightH = paddleHeight('right');
     if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
