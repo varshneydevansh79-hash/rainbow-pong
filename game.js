@@ -97,6 +97,7 @@
     leaveBtn: byId('leave-button'),
     normalBtn: byId('normal-button'),
     chaosBtn: byId('chaos-button'),
+    circularBtn: byId('circular-button'),
     backBtn: byId('back-button'),
     mainMenuBtn: byId('menu-button'),
     playAgainBtn: byId('play-again-button'),
@@ -746,9 +747,9 @@
 
     app.matchStarted = true;
 
-    const style = String(mode || 'normal').toLowerCase() === 'chaos'
-      ? 'CHAOS'
-      : 'NORMAL';
+    const normalizedMode = String(mode || 'normal').toLowerCase();
+    const style = normalizedMode === 'chaos' ? 'CHAOS'
+      : normalizedMode === 'circular' ? 'CIRCULAR' : 'NORMAL';
 
     startMatch(style, matchId);
   }
@@ -1119,6 +1120,8 @@
 
     if (g.style === 'NORMAL') {
       g.mode = 'NORMAL';
+    } else if (g.style === 'CIRCULAR') {
+      g.mode = 'CIRCULAR MODE';
     } else {
       // A mode may return only after two different modes have intervened.
       const blocked = new Set(g.recentModes.slice(-2));
@@ -1509,9 +1512,12 @@
       : clamp(angle, -Math.PI / 2 + half, Math.PI / 2 - half);
   }
   function moveCircularPaddles() {
-    const g = app.game, speed = PADDLE_SPEED / CIRCLE_R;
+    const g = app.game;
+    // Circular paddles use direct, continuous angular movement. A larger
+    // tangential speed makes the arc responsive instead of sluggish.
+    const speed = (PADDLE_SPEED * 1.8) / CIRCLE_R;
     let leftMove = 0, rightMove = 0;
-    const localVertical = (app.localInput.down ? 1 : 0) - (app.localInput.up ? 1 : 0);
+    const localVertical = ((app.localInput.down || app.pressed.has('s') || app.pressed.has('arrowdown')) ? 1 : 0) - ((app.localInput.up || app.pressed.has('w') || app.pressed.has('arrowup')) ? 1 : 0);
     const remoteVertical = (app.remoteInput.down ? 1 : 0) - (app.remoteInput.up ? 1 : 0);
 
     if (app.isHost && app.room) {
@@ -2751,6 +2757,15 @@
       startHostedGame();
     } else {
       startMatch('CHAOS');
+    }
+  });
+
+  ui.circularBtn?.addEventListener('click', () => {
+    app.gameMode = 'CIRCULAR';
+    if (app.room && app.isHost) {
+      startHostedGame();
+    } else {
+      startMatch('CIRCULAR');
     }
   });
 
