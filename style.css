@@ -1122,3 +1122,64 @@ input {
         animation-duration: 8s;
     }
 }
+
+
+/* Rainbow level progression bar */
+.level-progress {
+  position: relative;
+  isolation: isolate;
+  width: min(440px, 88%);
+  height: 58px;
+  margin: 22px auto 26px;
+  overflow: hidden;
+  border: 2px solid rgba(174, 132, 255, .8);
+  border-radius: 16px;
+  background: linear-gradient(110deg, #100d27, #1b1238 55%, #100d27);
+  box-shadow: 0 0 16px rgba(119, 65, 255, .28), inset 0 0 12px rgba(0, 0, 0, .65);
+}
+
+.level-progress::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255,255,255,.13), transparent 42%, rgba(0,0,0,.12));
+}
+
+.level-progress-fill {
+  position: absolute;
+  z-index: 1;
+  inset: 0 auto 0 0;
+  width: 0%;
+  border-radius: 11px;
+  background: linear-gradient(90deg, #ff3d72 0%, #ff9d35 18%, #ffe84d 34%, #55ed86 51%, #28dfff 68%, #6475ff 84%, #c45bff 100%);
+  background-size: 220% 100%;
+  box-shadow: 0 0 18px rgba(91, 231, 255, .45), inset 0 0 10px rgba(255,255,255,.22);
+  transition: width 900ms cubic-bezier(.2,.8,.2,1);
+  animation: rainbow-level-flow 4s linear infinite;
+}
+
+.level-progress-label {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: clamp(19px, 3.5vw, 25px);
+  font-weight: 900;
+  letter-spacing: 2px;
+  text-shadow: 0 2px 5px #090516, 0 0 12px rgba(255,255,255,.55);
+  pointer-events: none;
+}
+
+@keyframes rainbow-level-flow {
+  from { background-position: 100% 50%; }
+  to { background-position: -120% 50%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .level-progress-fill { animation: none; transition: none; }
+}
