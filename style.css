@@ -986,3 +986,139 @@ input {
 }
 
 
+
+
+/* Homepage rally v2: responsive, collision-aligned Pong animation. */
+.menu-rally {
+    height: 142px;
+    overflow: hidden;
+    isolation: isolate;
+    border: 1px solid rgba(83, 226, 255, .72);
+    background:
+        linear-gradient(90deg, transparent 49.8%, rgba(255,255,255,.25) 50%, transparent 50.2%),
+        repeating-linear-gradient(0deg, transparent 0 22px, rgba(92,75,170,.13) 23px 24px),
+        radial-gradient(ellipse at 50% 50%, rgba(111,62,205,.34), rgba(7,5,24,.98) 76%);
+    box-shadow:
+        inset 0 0 34px rgba(53,217,255,.19),
+        0 0 18px rgba(53,217,255,.18),
+        0 0 42px rgba(155,92,255,.24);
+}
+
+.menu-rally::before {
+    inset: 8px;
+    border: 1px dashed rgba(255,255,255,.18);
+    box-shadow: inset 0 0 20px rgba(255,255,255,.025);
+}
+
+.menu-rally::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 15%, rgba(255,255,255,.07) 50%, transparent 85%);
+    animation: rallySheen 3.2s ease-in-out infinite;
+}
+
+.menu-rally .mini-paddle {
+    top: 50%;
+    height: 62px;
+    width: 13px;
+    margin-top: -31px;
+    border-radius: 9px;
+    z-index: 2;
+    will-change: transform, filter;
+    animation: menuPaddleTrack 2.8s linear infinite;
+}
+
+.menu-rally .mini-paddle.left {
+    left: 7%;
+    background: linear-gradient(90deg, #19b9ff, #68f4ff);
+    box-shadow: 0 0 9px #35d9ff, 0 0 22px #35d9ff, 0 0 38px rgba(53,217,255,.55);
+    animation-name: menuLeftTrack;
+}
+
+.menu-rally .mini-paddle.right {
+    right: 7%;
+    background: linear-gradient(90deg, #ff35bd, #ff8be0);
+    box-shadow: 0 0 9px #ff35bd, 0 0 22px #ff35bd, 0 0 38px rgba(255,53,189,.55);
+    animation-name: menuRightTrack;
+}
+
+.menu-rally .mini-ball {
+    position: absolute;
+    top: 50%;
+    left: calc(7% + 13px);
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0;
+    border-radius: 50%;
+    z-index: 3;
+    background: radial-gradient(circle at 32% 28%, #fff, #fff2a1 35%, #ffd83d 72%);
+    box-shadow: 0 0 8px #fff, 0 0 18px #ffe45c, 0 0 32px #ff9b32, 0 0 54px rgba(255,155,50,.55);
+    will-change: left, transform, filter;
+    animation: menuBallPhysics 2.8s linear infinite;
+}
+
+.menu-rally .mini-ball::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+    border: 1px solid rgba(255,236,139,.8);
+    border-radius: 50%;
+    opacity: 0;
+    transform: scale(.55);
+    animation: menuImpactRing 2.8s linear infinite;
+}
+
+@keyframes menuBallPhysics {
+    0% {
+        left: calc(7% + 13px);
+        transform: translateY(0);
+        filter: brightness(1);
+    }
+    24% { transform: translateY(-18px); }
+    50% {
+        left: calc(93% - 16px);
+        transform: translateY(20px);
+        filter: brightness(1.45);
+    }
+    74% { transform: translateY(-13px); }
+    100% {
+        left: calc(7% + 13px);
+        transform: translateY(0);
+        filter: brightness(1.15);
+    }
+}
+
+@keyframes menuLeftTrack {
+    0%, 100% { transform: translateY(0); filter: brightness(1); }
+    24% { transform: translateY(-18px); }
+    50% { transform: translateY(20px); filter: brightness(1.7); }
+    74% { transform: translateY(-13px); }
+}
+
+@keyframes menuRightTrack {
+    0%, 24% { transform: translateY(-18px); }
+    50% { transform: translateY(20px); filter: brightness(1.7); }
+    74%, 100% { transform: translateY(0); filter: brightness(1); }
+}
+
+@keyframes menuImpactRing {
+    0%, 47%, 53%, 97%, 100% { opacity: 0; transform: scale(.55); }
+    50%, 99% { opacity: .95; transform: scale(1.35); }
+}
+
+@keyframes rallySheen {
+    0%, 100% { opacity: .2; transform: translateX(-22%); }
+    50% { opacity: .85; transform: translateX(22%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .menu-rally::after,
+    .menu-rally .mini-ball,
+    .menu-rally .mini-ball::after,
+    .menu-rally .mini-paddle {
+        animation-duration: 8s;
+    }
+}
