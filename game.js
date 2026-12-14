@@ -1529,20 +1529,8 @@
       leftMove = (app.pressed.has('s') ? 1 : 0) - (app.pressed.has('w') ? 1 : 0);
       rightMove = (app.pressed.has('arrowdown') ? 1 : 0) - (app.pressed.has('arrowup') ? 1 : 0);
     } else {
-      // Keyboard takes priority over the mouse, so moving the pointer cannot
-      // fight against a key press or make the paddle appear self-directed.
-      leftMove = localVertical;
-      if (leftMove === 0 && app.mouseActive) {
-        const dx = app.mouseX - CIRCLE_CX, dy = app.mouseY - CIRCLE_CY;
-        if (dx < 0 && Math.hypot(dx, dy) > 20) {
-          const target = circularAngleClamp(Math.atan2(dy, dx), 'left');
-          const delta = wrapAngle(target - g.leftAngle);
-          g.leftAngularVelocity = clamp(delta, -speed * 2.5, speed * 2.5);
-          g.leftAngle = circularAngleClamp(g.leftAngle + g.leftAngularVelocity, 'left');
-        } else {
-          g.leftAngularVelocity = 0;
-        }
-      }
+      // Keyboard-only movement for the test mode. With no key held, the
+      // paddle keeps its current angle instead of chasing the mouse pointer.
       const bot = BOT_DIFFICULTIES[app.botDifficulty] || BOT_DIFFICULTIES.INTERMEDIATE;
       const incoming = g.balls.filter(b => b.vx > 0).sort((a, b) => b.x - a.x)[0];
       let targetAngle = 0;
