@@ -97,6 +97,7 @@
     leaveBtn: byId('leave-button'),
     normalBtn: byId('normal-button'),
     chaosBtn: byId('chaos-button'),
+    miniGolfBtn: byId('mini-golf-test-button'),
     backBtn: byId('back-button'),
     mainMenuBtn: byId('menu-button'),
     playAgainBtn: byId('play-again-button'),
@@ -1129,6 +1130,8 @@
 
     if (g.style === 'NORMAL') {
       g.mode = 'NORMAL';
+    } else if (g.style === 'MINI GOLF') {
+      g.mode = 'MINI GOLF';
     } else {
       // A mode may return only after two different modes have intervened.
       const blocked = new Set(g.recentModes.slice(-2));
@@ -2989,6 +2992,12 @@
     } else {
       startMatch('CHAOS');
     }
+  });
+
+  ui.miniGolfBtn?.addEventListener('click', () => {
+    app.gameMode = 'MINI GOLF';
+    if (app.room && app.isHost) startHostedGame();
+    else startMatch('MINI GOLF');
   });
 
   ui.backBtn?.addEventListener('click', () => {
