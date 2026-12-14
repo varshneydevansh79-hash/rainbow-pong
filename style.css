@@ -1079,7 +1079,7 @@ input {
     }
     24% { transform: translateY(-18px); }
     50% {
-        left: calc(93% - 16px);
+        left: calc(93% - 29px);
         transform: translateY(20px);
         filter: brightness(1.45);
     }
