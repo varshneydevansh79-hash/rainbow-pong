@@ -2262,6 +2262,7 @@
     if (!g || g.paused || g.over) return;
 
     app.hue += .006;
+    if (g.golfTieFrames > 0) g.golfTieFrames--;
     if (g.lifeBreaks?.length) {
       g.lifeBreaks.forEach(effect => { effect.age++; });
       g.lifeBreaks = g.lifeBreaks.filter(effect => effect.age < 30);
