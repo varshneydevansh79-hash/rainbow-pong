@@ -1257,9 +1257,14 @@
     if(g[broken]>0)return;
     if(g[held]==='SHIELD'){g[left?'gunShieldL':'gunShieldR']=7*FPS;g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;return;}
     if(g[cd]>0)return;
-    const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR';const remaining=g[shotsKey]||1;g[cd]=5*FPS;
-    g.gunBullets.push({x:left?48:752,y:(left?g.leftY:g.rightY)+g.paddleH/2,vx:left?8.8:-8.8,vy:0,side,hue:Math.random()*360,r:5});
-    if(g[held]){g[shotsKey]=Math.max(0,remaining-1);if(g[shotsKey]===0){g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;}}
+    const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR';
+    const powerShot=g[held]==='DOUBLE'||g[held]==='TRIPLE';
+    const remaining=g[shotsKey]||1;
+    // Each click fires one projectile; power-up rounds have a short inter-shot delay.
+    g[cd]=powerShot?Math.round(.35*FPS):5*FPS;
+    const spawnX=left?48:752,spawnY=(left?g.leftY:g.rightY)+g.paddleH/2;
+    g.gunBullets.push({x:spawnX,y:spawnY,prevX:spawnX,prevY:spawnY,vx:left?8.8:-8.8,vy:0,side,hue:Math.random()*360,r:5});
+    if(powerShot){g[shotsKey]=Math.max(0,remaining-1);if(g[shotsKey]===0){g[held]=null;g[left?'gunHeldExpireL':'gunHeldExpireR']=0;}}
   }
   function requestGunShoot(side){if(!app.game||app.game.mode!=='GUN MODE')return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
   function giveGunPower(type,side){const g=app.game;if(type==='REVIVE'){const k=side==='LEFT'?'gunHeartsL':'gunHeartsR';g[k]=Math.min(5,g[k]+1);}else{const k=side==='LEFT'?'gunHeldL':'gunHeldR',ek=side==='LEFT'?'gunHeldExpireL':'gunHeldExpireR';if(!g[k]){g[k]=type;g[ek]=type==='SHIELD'?3*FPS:type==='DOUBLE'?10*FPS:type==='TRIPLE'?15*FPS:0;g[side==='LEFT'?'gunHeldShotsL':'gunHeldShotsR']=type==='DOUBLE'?2:type==='TRIPLE'?3:0;}}}
@@ -1268,9 +1273,22 @@
   function updateGunMode(){
     const g=app.game;for(const k of ['gunCooldownL','gunCooldownR','gunShieldL','gunShieldR','gunBrokenL','gunBrokenR'])if(g[k]>0)g[k]--;for(const side of ['L','R']){const ek='gunHeldExpire'+side,hk='gunHeld'+side,sk='gunHeldShots'+side;if(g[ek]>0&&--g[ek]===0){g[hk]=null;g[sk]=0;}}
     g.gunEffects.forEach(e=>{e.x+=e.vx;e.y+=e.vy;e.age++;});g.gunEffects=g.gunEffects.filter(e=>e.age<42);
-    for(const b of g.gunBullets){b.x+=b.vx;b.y+=b.vy;if(b.y<=b.r){b.y=b.r;b.vy=Math.abs(b.vy);}if(b.y>=H-b.r){b.y=H-b.r;b.vy=-Math.abs(b.vy);}}
+    for(const b of g.gunBullets){b.prevX=b.x;b.prevY=b.y;b.x+=b.vx;b.y+=b.vy;if(b.y<=b.r){b.y=b.r;b.vy=Math.abs(b.vy);}if(b.y>=H-b.r){b.y=H-b.r;b.vy=-Math.abs(b.vy);}}
     for(let i=g.gunBullets.length-1;i>=0;i--){const b=g.gunBullets[i];if(!b)continue;const other=g.gunBullets.find((q,j)=>j!==i&&q&&q.side!==b.side&&Math.hypot(q.x-b.x,q.y-b.y)<b.r+q.r);if(other){const x=(b.x+other.x)/2,y=(b.y+other.y)/2;g.gunEffects.push({x,y,vx:0,vy:0,age:0,side:'BOTH',explosion:true});g.gunBullets=g.gunBullets.filter(q=>q!==b&&q!==other);i=Math.min(i,g.gunBullets.length);continue;}if(b.side==='LEFT'&&b.x>=W-40&&b.y>=g.rightY&&b.y<=g.rightY+g.paddleH){damageGunPaddle('RIGHT');g.gunBullets.splice(i,1);}else if(b.side==='RIGHT'&&b.x<=40&&b.y>=g.leftY&&b.y<=g.leftY+g.paddleH){damageGunPaddle('LEFT');g.gunBullets.splice(i,1);}else if(b.x< -10||b.x>W+10)g.gunBullets.splice(i,1);}
-    for(const ball of g.balls){const cx=ball.x+g.ballSize/2,cy=ball.y+g.ballSize/2;const p=g.gunPowerups.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);if(p&&ball.lastHitter){const heldKey=ball.lastHitter==='LEFT'?'gunHeldL':'gunHeldR';if(p.type==='REVIVE'||!g[heldKey]){giveGunPower(p.type,ball.lastHitter);g.gunPowerups=g.gunPowerups.filter(q=>q!==p);g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}}const bullet=g.gunBullets.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);if(bullet){ball.x=W/2-g.ballSize/2;ball.y=H/2-g.ballSize/2;const a=(Math.random()<.5?-1:1)*rand(.28,.62),v=ball.speed||BASE_SPEED;ball.vx=choice([-1,1])*v*Math.cos(a);ball.vy=v*Math.sin(a);g.gunBullets=g.gunBullets.filter(q=>q!==bullet);}}
+    for(const ball of g.balls){
+      const cx=ball.x+g.ballSize/2,cy=ball.y+g.ballSize/2;
+      const p=g.gunPowerups.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);
+      if(p&&ball.lastHitter){const heldKey=ball.lastHitter==='LEFT'?'gunHeldL':'gunHeldR';if(p.type==='REVIVE'||!g[heldKey]){giveGunPower(p.type,ball.lastHitter);g.gunPowerups=g.gunPowerups.filter(q=>q!==p);g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}}
+      // Swept relative-motion test: catches a bullet and ball crossing between frames.
+      const bullet=g.gunBullets.find(q=>{
+        const sx=(q.prevX??q.x)-cx,sy=(q.prevY??q.y)-cy;
+        const ex=q.x-(cx+ball.vx),ey=q.y-(cy+ball.vy);
+        const dx=ex-sx,dy=ey-sy,len=dx*dx+dy*dy;
+        const t=len>0?clamp(-(sx*dx+sy*dy)/len,0,1):0;
+        return Math.hypot(sx+dx*t,sy+dy*t)<q.r+g.ballSize/2;
+      });
+      if(bullet){ball.x=W/2-g.ballSize/2;ball.y=H/2-g.ballSize/2;const a=(Math.random()<.5?-1:1)*rand(.28,.62),v=ball.speed||BASE_SPEED;ball.vx=choice([-1,1])*v*Math.cos(a);ball.vy=v*Math.sin(a);g.gunBullets=g.gunBullets.filter(q=>q!==bullet);}
+    }
     if(g.modeElapsedFrames>=g.gunNextSpawnFrame&&g.gunPowerups.length<2){spawnGunPower();g.gunNextSpawnFrame=g.modeElapsedFrames+10*FPS;}
     if(app.playerCount===1&&g.gunCooldownR<=0&&g.gunBrokenR<=0&&Math.random()<.018){const b=g.balls.find(q=>q.vx>0);if(b&&Math.abs(b.y+g.ballSize/2-g.rightY-g.paddleH/2)<115)gunShoot('RIGHT');}
   }
@@ -1280,8 +1298,8 @@
     for(const b of g.gunBullets)drawRainbowBullet(b.x,b.y,b.side==='LEFT'?1:-1,1.25);
     for(const e of g.gunEffects){ctx.save();if(e.explosion){const t=e.age/42,fade=1-t,radius=8+t*42;ctx.globalAlpha=fade;const glow=ctx.createRadialGradient(e.x,e.y,1,e.x,e.y,radius);glow.addColorStop(0,'#fff');glow.addColorStop(.22,'#fff36b');glow.addColorStop(.52,'#ff55d8');glow.addColorStop(1,'rgba(80,210,255,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(e.x,e.y,radius,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3*(1-t)+.5;ctx.beginPath();ctx.arc(e.x,e.y,8+t*34,0,Math.PI*2);ctx.stroke();for(let k=0;k<12;k++){const a=k*Math.PI/6+e.age*.035,rr=radius*(.62+.12*Math.sin(e.age*.3+k));ctx.fillStyle=['#ff4f9a','#ffd84a','#53eaff','#a879ff'][k%4];ctx.beginPath();ctx.arc(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,Math.max(.8,3*(1-t)),0,Math.PI*2);ctx.fill();}}else{ctx.globalAlpha=1-e.age/42;ctx.fillStyle=e.side==='LEFT'?'#35d9ff':e.side==='RIGHT'?'#ff35bd':'#fff';ctx.beginPath();ctx.arc(e.x,e.y,Math.max(1,5-e.age*.1),0,Math.PI*2);ctx.fill();}ctx.restore();}
     if(g.gunShieldL>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(17,g.leftY-7,30,g.paddleH+14);}if(g.gunShieldR>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(W-47,g.rightY-7,30,g.paddleH+14);}
-    if(g.gunBrokenL<=0){drawPaddle(25,g.leftY,g.paddleH,0);if(g.countdown<=0&&g.gunCooldownL<=0&&g.gunHeldL!=='SHIELD'){drawRainbowBullet(49,g.leftY+g.paddleH/2,1,.82,.98);for(let n=1;n<(g.gunHeldShotsL||1);n++)drawRainbowBullet(49,g.leftY+g.paddleH/2+(n-(g.gunHeldShotsL-1)/2)*13,1,.58,.9);}}
-    if(g.gunBrokenR<=0){drawPaddle(W-39,g.rightY,g.paddleH,.66);if(g.countdown<=0&&g.gunCooldownR<=0&&g.gunHeldR!=='SHIELD'){drawRainbowBullet(W-49,g.rightY+g.paddleH/2,-1,.82,.98);for(let n=1;n<(g.gunHeldShotsR||1);n++)drawRainbowBullet(W-49,g.rightY+g.paddleH/2+(n-(g.gunHeldShotsR-1)/2)*13,-1,.58,.9);}}
+    if(g.gunBrokenL<=0){drawPaddle(25,g.leftY,g.paddleH,0);if(g.countdown<=0&&g.gunCooldownL<=0&&g.gunHeldL!=='SHIELD')drawRainbowBullet(49,g.leftY+g.paddleH/2,1,.82,.98);if(g.gunHeldShotsL>0){ctx.save();ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('×'+g.gunHeldShotsL,51,g.leftY-9);ctx.restore();}}
+    if(g.gunBrokenR<=0){drawPaddle(W-39,g.rightY,g.paddleH,.66);if(g.countdown<=0&&g.gunCooldownR<=0&&g.gunHeldR!=='SHIELD')drawRainbowBullet(W-49,g.rightY+g.paddleH/2,-1,.82,.98);if(g.gunHeldShotsR>0){ctx.save();ctx.font='bold 12px Arial';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText('×'+g.gunHeldShotsR,W-51,g.rightY-9);ctx.restore();}}
   }
 
   function createTimedBall(dir, yOffset = 0) {
@@ -2538,7 +2556,7 @@
     return {
       style: g.style,
       mode: g.mode,
-      gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
+      gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldShotsL:g.gunHeldShotsL,gunHeldShotsR:g.gunHeldShotsR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
       roundNumber: g.roundNumber,
       recentModes: [...(g.recentModes || [])],
 
