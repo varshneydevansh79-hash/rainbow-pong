@@ -25,5 +25,10 @@ assert.equal(new Set(modes).size, modes.length, 'Chaos mode list contains duplic
 assert.match(js, /normalizedMode === 'sandbox'\s*\?\s*'SANDBOX'/, 'Online guest mode mapping must preserve Sandbox Arena');
 assert.match(js, /g\.scoreL >= \(g\.targetScore \|\| WIN\)/, 'Host scoring must use the selected match target');
 assert.match(js, /g\.scoreL >= \(g\.targetScore \|\| WIN\) \? 'left' : 'right'/, 'XP winner settlement must use the selected match target');
+assert.match(js, /document\.querySelectorAll\('#app > \.screen'\)/, 'Screen navigation must hide every top-level screen before showing one');
+assert.match(js, /k === 'p' \|\| k === 'escape'\) && down && !wasDown/, 'Pause hotkey must ignore repeated keydown events');
+assert.match(js, /e\.key === 'Enter'.*app\.playerCount === 2/, 'Local Player 2 must have a Gun Mode keyboard fire control');
+assert.match(js, /clickedRight.*app\.playerCount === 2/, 'Local two-player canvas firing must select the side that was clicked');
 
-console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, and target-score checks.');
+
+console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, and local two-player Gun Mode controls.');
