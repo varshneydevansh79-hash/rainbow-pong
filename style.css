@@ -1592,3 +1592,35 @@ input {
   48%,49% { opacity:.5; }
   73%,74% { opacity:.5; }
 }
+
+
+/* Sandbox Arena setup */
+.style-options { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+.sandbox-option .mode-icon { color: #ffe17a; }
+.sandbox-target-options {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  width: min(760px, 100%);
+  margin: 28px auto;
+}
+.sandbox-target-button {
+  min-height: 92px;
+  border: 1px solid rgba(255,232,214,.2);
+  border-radius: 13px;
+  background: linear-gradient(155deg,#292137,#171323);
+  color: #f8eaf4;
+  font: 800 16px var(--font-display);
+  letter-spacing: .04em;
+  cursor: pointer;
+  transition: transform .16s ease,border-color .16s ease,background .16s ease;
+}
+.sandbox-target-button:hover {
+  transform: translateY(-3px);
+  border-color: #ff9db7;
+  background: linear-gradient(155deg,#3b2943,#21172b);
+}
+@media(max-width:620px) {
+  .sandbox-target-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .sandbox-target-button:last-child { grid-column: 1 / -1; }
+}
