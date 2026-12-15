@@ -208,8 +208,25 @@
     <div class="style-options">
       <button id="normal-button" class="style-option normal-option"><span class="mode-icon" aria-hidden="true">01</span><span class="mode-copy"><span class="mode-title">NORMAL MODE</span><span class="mode-description">Classic Pong. Pure paddle-versus-paddle.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
       <button id="chaos-button" class="style-option chaos-option"><span class="mode-icon" aria-hidden="true">∞</span><span class="mode-copy"><span class="mode-title">CHAOS MODE</span><span class="mode-description">A shuffled run through unpredictable twists.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
+      <button id="sandbox-button" class="style-option sandbox-option"><span class="mode-icon" aria-hidden="true">✳</span><span class="mode-copy"><span class="mode-title">SANDBOX ARENA</span><span class="mode-description">Build your own match by stacking game modes.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
     </div>
     <button id="back-button" class="account-button">BACK</button>
+  </section>
+
+  <section id="sandbox-target-screen" class="screen hidden">
+    <div class="screen-intro">
+      <p class="eyebrow">SANDBOX ARENA</p>
+      <h1>SET THE WIN TARGET</h1>
+      <p class="screen-description">Choose how many points it takes to win this match.</p>
+    </div>
+    <div class="sandbox-target-options" aria-label="Choose points to win">
+      <button class="sandbox-target-button" data-target="1">FIRST TO 1</button>
+      <button class="sandbox-target-button" data-target="3">FIRST TO 3</button>
+      <button class="sandbox-target-button" data-target="5">FIRST TO 5</button>
+      <button class="sandbox-target-button" data-target="7">FIRST TO 7</button>
+      <button class="sandbox-target-button" data-target="10">FIRST TO 10</button>
+    </div>
+    <button id="sandbox-target-back-button" class="account-button">BACK</button>
   </section>
 
   <section id="game-screen" class="screen game-screen hidden">
