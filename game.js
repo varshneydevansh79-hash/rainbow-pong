@@ -1055,7 +1055,7 @@
 
     app.game = {
       style,
-      mode: style === 'NORMAL' ? 'NORMAL' : (style === 'GUN MODE' ? 'GUN MODE' : 'SPEED BALL'),
+      mode: style === 'NORMAL' ? 'NORMAL' : (style === 'GUN MODE' ? 'GUN MODE' : (style === 'BOSS BATTLE' ? 'BOSS BATTLE' : 'SPEED BALL')),
       recentModes: [],
       roundNumber: 0,
       modeElapsedFrames: 0,
@@ -1135,6 +1135,8 @@
       g.mode = 'NORMAL';
     } else if (g.style === 'GUN MODE') {
       g.mode = 'GUN MODE';
+    } else if (g.style === 'BOSS BATTLE') {
+      g.mode = 'BOSS BATTLE';
     } else {
       // A mode may return only after two different modes have intervened.
       const blocked = new Set(g.recentModes.slice(-2));
@@ -3057,6 +3059,15 @@
       startHostedGame();
     } else {
       startMatch('GUN MODE');
+    }
+  });
+
+  byId('boss-battle-button')?.addEventListener('click', () => {
+    app.gameMode = 'BOSS BATTLE';
+    if (app.room && app.isHost) {
+      startHostedGame();
+    } else {
+      startMatch('BOSS BATTLE');
     }
   });
 
