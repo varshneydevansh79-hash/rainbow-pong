@@ -391,17 +391,6 @@ p { color: var(--muted-strong); }
   animation: menu-ball 3s ease-in-out infinite alternate;
 }
 
-#home-screen > .menu-buttons:first-of-type {
-  margin: 20px auto 26px;
-  gap: 12px;
-}
-
-#home-screen > .menu-buttons:first-of-type button {
-  min-width: min(260px, 100%);
-  min-height: 54px;
-  padding-inline: 24px;
-}
-
 .online-panel {
   width: min(650px, 100%);
   margin: 22px auto 16px;
@@ -629,16 +618,6 @@ p { color: var(--muted-strong); }
 .difficulty-button.elite { border-left: 3px solid var(--pink); }
 .difficulty-button:hover:not(:disabled) { background: var(--surface-raised); }
 
-#style-screen > .welcome { margin: 14px 0 24px; }
-#style-screen > button:not(#back-button) {
-  display: flex;
-  width: min(440px, 100%);
-  margin: 10px auto;
-  min-height: 58px;
-  justify-content: flex-start;
-  padding-inline: 22px;
-  text-align: left;
-}
 #normal-button { color: #071820; background: var(--cyan); }
 #chaos-button { color: #1d1029; background: linear-gradient(105deg, #ff77bd, #b18aff 48%, #62e8f2); }
 #gun-mode-button { color: #211409; background: #ffb36b; }
