@@ -200,9 +200,10 @@
       if (ui.endParticles) ui.endParticles.replaceChildren();
       ui.over?.classList.remove('win', 'loss');
     }
-    [ui.auth, ui.account, ui.home, ui.lobby, ui.leaderboard, ui.difficulty, ui.style, ui.sandboxTarget, ui.game, ui.over].forEach(s => {
-      if (s) s.classList.add('hidden');
-    });
+    // Enforce one visible top-level screen. Querying the DOM avoids stale
+    // screens being left visible when a new screen is added to the UI.
+    document.querySelectorAll('#app > .screen').forEach(s => s.classList.add('hidden'));
+    ui.pausePanel?.classList.add('hidden');
     if (screen) screen.classList.remove('hidden');
   }
 
@@ -3064,7 +3065,7 @@
     if (k === 'a' || k === 'arrowleft') app.localInput.left = down;
     if (k === 'd' || k === 'arrowright') app.localInput.right = down;
 
-    if ((k === 'p' || k === 'escape') && down && app.game) {
+    if ((k === 'p' || k === 'escape') && down && !wasDown && app.game) {
       // In multiplayer, only the host controls the shared pause state.
       if (!app.room || app.isHost) {
         app.game.paused = !app.game.paused;
@@ -3091,7 +3092,10 @@
       e.preventDefault();
     }
 
-    if(e.key===' '&&!e.repeat&&app.game?.mode==='GUN MODE')requestGunShoot(app.room&&!app.isHost?'RIGHT':'LEFT');
+    if (!e.repeat && app.game?.mode === 'GUN MODE') {
+      if (e.key === ' ') requestGunShoot(app.room && !app.isHost ? 'RIGHT' : 'LEFT');
+      else if (e.key === 'Enter' && !app.room && app.playerCount === 2) requestGunShoot('RIGHT');
+    }
     setKey(e.key, true);
     app.pressed.add(e.key.toLowerCase());
   });
@@ -3120,26 +3124,29 @@
     app.mouseActive = false;
   });
 
-  ui.canvas.addEventListener('click', () => {
-    if(app.game?.mode==='GUN MODE')requestGunShoot(app.room&&!app.isHost?'RIGHT':'LEFT');
-    else if (app.game?.mode === 'FLAPPY BIRD') {
-      if (app.room && !app.isHost) flap('right');
-      else flap('left');
-    }
+  ui.canvas.addEventListener('click', e => {
+    const rect = ui.canvas.getBoundingClientRect();
+    const clickedRight = app.playerCount === 2 && e.clientX >= rect.left + rect.width / 2;
+    const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
+    if (app.game?.mode === 'GUN MODE') requestGunShoot(side);
+    else if (app.game?.mode === 'FLAPPY BIRD') flap(side.toLowerCase());
   });
 
   ui.canvas.addEventListener('touchstart', e => {
     e.preventDefault();
 
-    if(app.game?.mode==='GUN MODE')requestGunShoot(app.room&&!app.isHost?'RIGHT':'LEFT');
-    else if (app.game?.mode === 'FLAPPY BIRD') {
-      if (app.room && !app.isHost) flap('right');
-      else flap('left');
-    } else if (e.touches[0]) {
+    if (e.touches[0]) {
       const r = ui.canvas.getBoundingClientRect();
-      app.mouseX=(e.touches[0].clientX-r.left)*W/r.width;
-      app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
-      app.mouseActive = true;
+      const touchX = e.touches[0].clientX;
+      const clickedRight = app.playerCount === 2 && touchX >= r.left + r.width / 2;
+      const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
+      if (app.game?.mode === 'GUN MODE') requestGunShoot(side);
+      else if (app.game?.mode === 'FLAPPY BIRD') flap(side.toLowerCase());
+      else {
+        app.mouseX = (touchX - r.left) * W / r.width;
+        app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
+        app.mouseActive = true;
+      }
     }
   }, { passive: false });
 
