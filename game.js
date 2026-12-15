@@ -33,6 +33,15 @@
   const rand = (a, b) => Math.random() * (b - a) + a;
   const choice = a => a[Math.floor(Math.random() * a.length)];
 
+  function shuffle(items) {
+    const shuffled = [...items];
+    for (let i = shuffled.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    return shuffled;
+  }
+
   let client = null;
 
   try {
@@ -1057,6 +1066,7 @@
       style,
       mode: style === 'NORMAL' ? 'NORMAL' : (style === 'GUN MODE' ? 'GUN MODE' : (style === 'BOSS BATTLE' ? 'BOSS BATTLE' : 'SPEED BALL')),
       recentModes: [],
+      chaosModeQueue: style === 'CHAOS' ? shuffle(MODES) : [],
       roundNumber: 0,
       modeElapsedFrames: 0,
       nextMultiSpawnFrame: 25 * FPS,
@@ -1138,12 +1148,10 @@
     } else if (g.style === 'BOSS BATTLE') {
       g.mode = 'BOSS BATTLE';
     } else {
-      // A mode may return only after two different modes have intervened.
-      const blocked = new Set(g.recentModes.slice(-2));
-      const pool = MODES.filter(mode => !blocked.has(mode));
-      g.mode = choice(pool);
-      g.recentModes.push(g.mode);
-      if (g.recentModes.length > 2) g.recentModes.shift();
+      // Chaos Mode uses one shuffled deck per match: every mode appears once.
+      // With first-to-7 scoring, a match can contain at most 13 rounds.
+      g.mode = g.chaosModeQueue.length ? g.chaosModeQueue.shift() : 'NORMAL';
+      if (g.mode !== 'NORMAL') g.recentModes.push(g.mode);
     }
 
     // Gradually raise pace as the match progresses. Speed Ball has its own
