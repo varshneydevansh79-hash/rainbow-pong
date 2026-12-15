@@ -1515,3 +1515,80 @@ input {
   #home-screen .menu-rally::after,
   #home-screen .cabinet-rainbow i { animation:none !important; }
 }
+
+
+/* Smooth, continuous arcade rally: no comic labels, no teleporting. */
+#home-screen .cabinet-topline { display:none !important; }
+#home-screen .menu-rally {
+  position:relative;
+  overflow:hidden;
+}
+#home-screen .menu-rally .mini-ball {
+  top:50%;
+  left:7%;
+  margin:0;
+  width:13px;
+  height:13px;
+  transform:translate(-50%,-50%);
+  animation:cabinet-smooth-rally 4.8s linear infinite !important;
+  will-change:left,top,transform;
+}
+#home-screen .menu-rally .mini-paddle {
+  top:50%;
+  margin:0;
+  height:48px;
+  transform:translateY(-50%);
+  will-change:top,transform;
+}
+#home-screen .menu-rally .mini-paddle.left {
+  animation:cabinet-left-follow 4.8s linear infinite !important;
+}
+#home-screen .menu-rally .mini-paddle.right {
+  animation:cabinet-right-follow 4.8s linear infinite !important;
+}
+#home-screen .menu-rally .mini-ball::before {
+  animation:cabinet-smooth-impact 4.8s linear infinite !important;
+}
+#home-screen .menu-rally .mini-ball::after {
+  animation:cabinet-smooth-trail 4.8s linear infinite !important;
+  width:34px;
+}
+#home-screen .menu-rally .mini-paddle::after {
+  animation:cabinet-smooth-paddle-flash 4.8s linear infinite !important;
+}
+@keyframes cabinet-smooth-rally {
+  0%   { left:7%;  top:50%; transform:translate(-50%,-50%) rotate(0deg) scale(1); }
+  22%  { left:93%; top:72%; transform:translate(-50%,-50%) rotate(180deg) scale(1); }
+  25%  { left:93%; top:72%; transform:translate(-50%,-50%) rotate(205deg) scale(1.18); }
+  47%  { left:7%;  top:36%; transform:translate(-50%,-50%) rotate(385deg) scale(1); }
+  50%  { left:7%;  top:36%; transform:translate(-50%,-50%) rotate(410deg) scale(1.18); }
+  72%  { left:93%; top:57%; transform:translate(-50%,-50%) rotate(590deg) scale(1); }
+  75%  { left:93%; top:57%; transform:translate(-50%,-50%) rotate(615deg) scale(1.18); }
+  97%  { left:7%;  top:50%; transform:translate(-50%,-50%) rotate(795deg) scale(1); }
+  100% { left:7%;  top:50%; transform:translate(-50%,-50%) rotate(820deg) scale(1); }
+}
+@keyframes cabinet-left-follow {
+  0%,97%,100% { top:50%; transform:translateY(-50%) scaleX(1); }
+  47%,50% { top:36%; transform:translateY(-50%) scaleX(1); }
+  48.5% { top:36%; transform:translateY(-50%) scaleX(1.35); }
+}
+@keyframes cabinet-right-follow {
+  0%,22%,25% { top:72%; transform:translateY(-50%) scaleX(1); }
+  23.5% { top:72%; transform:translateY(-50%) scaleX(1.35); }
+  72%,75% { top:57%; transform:translateY(-50%) scaleX(1); }
+  73.5% { top:57%; transform:translateY(-50%) scaleX(1.35); }
+}
+@keyframes cabinet-smooth-impact {
+  0%,21%,26%,46%,51%,71%,76%,100% { opacity:0; transform:scale(.4); }
+  22.5%,24.5%,47.5%,49.5%,72.5%,74.5% { opacity:.8; transform:scale(1.25); }
+}
+@keyframes cabinet-smooth-trail {
+  0%,100% { opacity:.45; transform:translateY(-50%) scaleX(.7); }
+  18%,40%,68%,90% { opacity:.9; transform:translateY(-50%) scaleX(1.25); }
+}
+@keyframes cabinet-smooth-paddle-flash {
+  0%,21%,26%,46%,51%,71%,76%,100% { opacity:0; }
+  23%,24% { opacity:.5; }
+  48%,49% { opacity:.5; }
+  73%,74% { opacity:.5; }
+}
