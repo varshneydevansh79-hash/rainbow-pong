@@ -1180,7 +1180,7 @@
     g.boosts = [];
     g.balls = [];
     g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunHeldShotsL=g.gunHeldShotsR=0; g.gunHeldExpireL=g.gunHeldExpireR=0; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=10*FPS;
-    g.boss=null;g.bossBullets=[];g.bossDefeated=false;g.bossHeartsL=g.bossHeartsR=3;g.bossBrokenL=g.bossBrokenR=0;g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
+    g.boss=null;g.bossDeath=null;g.bossBullets=[];g.bossDefeated=false;g.bossHeartsL=g.bossHeartsR=3;g.bossBrokenL=g.bossBrokenR=0;g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
     if(g.mode==='BOSS BATTLE'){
       const ranges={BEGINNER:[60,63],NOVICE:[64,66],INTERMEDIATE:[67,69],ADVANCED:[70,72],ELITE:[73,75]};
       const [lo,hi]=ranges[app.botDifficulty]||ranges.INTERMEDIATE;
@@ -2038,7 +2038,17 @@
       b.y += b.vy;
       if(g.mode==='BOSS BATTLE'&&!g.bossDefeated&&g.boss){
         const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2,dx=(cx-g.boss.x)/52,dy=(cy-g.boss.y)/43,inside=dx*dx+dy*dy<=1;
-        if(inside&&!b.bossInside){g.boss.hp=Math.max(0,g.boss.hp-Math.floor(rand(5,8)));b.bossInside=true;if(g.boss.hp<=0){g.boss.hp=0;g.bossDefeated=true;g.boss=null;g.bossBullets=[];g.mode='NORMAL';setText(ui.hint,'Boss defeated! The rest of this round is normal Pong.');setText(ui.modeLabel,'BOSS DEFEATED');}}
+        if(inside&&!b.bossInside){
+          g.boss.hp=Math.max(0,g.boss.hp-Math.floor(rand(5,8)));b.bossInside=true;
+          if(g.boss.hp<=0){
+            g.boss.hp=0;g.bossDefeated=true;
+            const colors=['#ff4d9d','#ff9d35','#ffe84d','#39ff88','#28dfff','#8b6cff','#e879ff'];
+            g.bossDeath={x:g.boss.x,y:g.boss.y,age:0,particles:Array.from({length:54},(_,i)=>{const a=Math.PI*2*i/54+rand(-.12,.12),speed=rand(1.5,6.2);return{x:g.boss.x+Math.cos(a)*rand(5,28),y:g.boss.y+Math.sin(a)*rand(5,28),vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,size:rand(2,6),age:0,color:colors[i%colors.length]};})};
+            g.bossBullets=[];g.mode='NORMAL';
+            setText(ui.hint,'Boss defeated! The rest of this round is normal Pong.');
+            setText(ui.modeLabel,'BOSS DEFEATED');
+          }
+        }
         else if(!inside)b.bossInside=false;
       }
 
@@ -2355,6 +2365,12 @@
     if (!g || g.paused || g.over) return;
 
     app.hue += .006;
+    if(g.bossDeath){
+      const death=g.bossDeath;death.age++;
+      death.particles.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.vx*=.985;p.vy=p.vy*.985+.035;p.age++;});
+      death.particles=death.particles.filter(p=>p.age<105);
+      if(death.age>=150){g.boss=null;g.bossDeath=null;}
+    }
     if (g.lifeBreaks?.length) {
       g.lifeBreaks.forEach(effect => { effect.age++; });
       g.lifeBreaks = g.lifeBreaks.filter(effect => effect.age < 30);
@@ -2706,7 +2722,7 @@
       if(g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
       if(g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
     }
-    if(g.mode==='BOSS BATTLE')drawBossBattleOverlay();
+    if(g.mode==='BOSS BATTLE'||g.bossDeath)drawBossBattleOverlay();
     (g.shatterPieces || []).forEach(piece => {
       const progress = piece.age / 45;
       ctx.save();
@@ -2757,7 +2773,11 @@
 
   function drawBossBattleOverlay(){
     const g=app.game;if(!g)return;
-    if(g.boss&&!g.bossDefeated){const b=g.boss,x=b.x,y=b.y;ctx.save();ctx.translate(x,y);ctx.shadowBlur=24;ctx.shadowColor='#8c58ff';
+    if(g.boss&&(!g.bossDefeated||g.bossDeath)){
+      const b=g.boss,death=g.bossDeath,age=death?.age||0,t=clamp(age/150,0,1);
+      const pulse=death?1+Math.sin(age*.34)*.045*(1-t):1;
+      const fade=death?Math.pow(1-t,1.25):1;
+      ctx.save();ctx.globalAlpha=fade;ctx.translate(b.x,b.y);ctx.rotate(death?Math.sin(age*.22)*.13*t:0);ctx.scale(pulse*(death?1-.18*t:1),pulse*(death?1-.18*t:1));ctx.shadowBlur=death?24+Math.sin(age*.3)*15:24;ctx.shadowColor=death?'#ffe45c':'#8c58ff';
       // A living, deep-sea/dragon-like creature: layered hide, muscular neck,
       // swept fins, horns, luminous eyes and a tooth-lined jaw.
       const body=ctx.createRadialGradient(-12,-17,8,0,0,76);body.addColorStop(0,'#7ed8c7');body.addColorStop(.38,'#286b70');body.addColorStop(.78,'#182b48');body.addColorStop(1,'#090d22');
@@ -2770,9 +2790,15 @@
       ctx.fillStyle='#f7d76b';ctx.shadowBlur=12;ctx.shadowColor='#ffe66b';ctx.beginPath();ctx.ellipse(54,-9,5,3,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#172033';ctx.beginPath();ctx.ellipse(55,-9,1.4,3,0,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle='rgba(163,235,218,.55)';ctx.lineWidth=2;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(-28+i*11,-25+Math.sin(i)*3);ctx.quadraticCurveTo(-15+i*10,0,-24+i*10,20);ctx.stroke();}
       ctx.restore();
-      const barW=250,barX=(W-barW)/2,barY=18;ctx.save();ctx.fillStyle='rgba(5,8,22,.85)';ctx.fillRect(barX-5,barY-5,barW+10,27);ctx.fillStyle='#291b3b';ctx.fillRect(barX,barY,barW,13);const ratio=clamp(b.hp/b.maxHp,0,1),grad=ctx.createLinearGradient(barX,0,barX+barW,0);grad.addColorStop(0,'#ff3f8e');grad.addColorStop(.5,'#b64dff');grad.addColorStop(1,'#35eaff');ctx.fillStyle=grad;ctx.fillRect(barX,barY,barW*ratio,13);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1;ctx.strokeRect(barX,barY,barW,13);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillText(`BOSS  ${b.hp} / ${b.maxHp}`,W/2,barY+34);ctx.restore();
+      if(!death){const barW=250,barX=(W-barW)/2,barY=18;ctx.save();ctx.fillStyle='rgba(5,8,22,.85)';ctx.fillRect(barX-5,barY-5,barW+10,27);ctx.fillStyle='#291b3b';ctx.fillRect(barX,barY,barW,13);const ratio=clamp(b.hp/b.maxHp,0,1),grad=ctx.createLinearGradient(barX,0,barX+barW,0);grad.addColorStop(0,'#ff3f8e');grad.addColorStop(.5,'#b64dff');grad.addColorStop(1,'#35eaff');ctx.fillStyle=grad;ctx.fillRect(barX,barY,barW*ratio,13);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1;ctx.strokeRect(barX,barY,barW,13);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillText(`BOSS  ${b.hp} / ${b.maxHp}`,W/2,barY+34);ctx.restore();}
     }
-    g.bossBullets.forEach(b=>{ctx.save();ctx.translate(b.x,b.y);ctx.shadowBlur=16;ctx.shadowColor='#ff5bd8';const grad=ctx.createLinearGradient(-b.vx*2,-b.vy*2,b.vx*2,b.vy*2);grad.addColorStop(0,'#ff4cba');grad.addColorStop(.5,'#ffe85b');grad.addColorStop(1,'#48eaff');ctx.fillStyle=grad;ctx.beginPath();ctx.ellipse(0,0,11,6,Math.atan2(b.vy,b.vx),0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.2;ctx.stroke();ctx.restore();});
+    if(g.bossDeath){
+      const d=g.bossDeath,t=clamp(d.age/150,0,1),ring=clamp(d.age/42,0,1);
+      ctx.save();ctx.globalAlpha=(1-ring)*.95;ctx.strokeStyle='#fff3a6';ctx.lineWidth=5*(1-ring)+1;ctx.shadowBlur=24;ctx.shadowColor='#ffe45c';ctx.beginPath();ctx.arc(d.x,d.y,18+ring*175,0,Math.PI*2);ctx.stroke();ctx.restore();
+      d.particles.forEach(p=>{const a=clamp(1-p.age/105,0,1);if(a<=0)return;ctx.save();ctx.globalAlpha=a;ctx.fillStyle=p.color;ctx.shadowBlur=12;ctx.shadowColor=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size*(1-p.age/130),0,Math.PI*2);ctx.fill();ctx.restore();});
+      if(d.age<90){ctx.save();ctx.globalAlpha=Math.max(0,1-d.age/90)*.9;ctx.fillStyle='#fff';ctx.font='900 26px Arial';ctx.textAlign='center';ctx.shadowBlur=18;ctx.shadowColor='#ffe45c';ctx.fillText('BOSS DEFEATED!',d.x,d.y-112-d.age*.25);ctx.restore();}
+    }
+    if(!g.bossDeath)g.bossBullets.forEach(b=>{ctx.save();ctx.translate(b.x,b.y);ctx.shadowBlur=16;ctx.shadowColor='#ff5bd8';const grad=ctx.createLinearGradient(-b.vx*2,-b.vy*2,b.vx*2,b.vy*2);grad.addColorStop(0,'#ff4cba');grad.addColorStop(.5,'#ffe85b');grad.addColorStop(1,'#48eaff');ctx.fillStyle=grad;ctx.beginPath();ctx.ellipse(0,0,11,6,Math.atan2(b.vy,b.vx),0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.2;ctx.stroke();ctx.restore();});
   }
 
   function makeSnapshot() {
@@ -2782,7 +2808,7 @@
       style: g.style,
       mode: g.mode,
       gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldShotsL:g.gunHeldShotsL,gunHeldShotsR:g.gunHeldShotsR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
-      boss:g.boss?{...g.boss}:null,bossBullets:(g.bossBullets||[]).map(x=>({...x})),bossDefeated:g.bossDefeated,bossHeartsL:g.bossHeartsL,bossHeartsR:g.bossHeartsR,bossBrokenL:g.bossBrokenL,bossBrokenR:g.bossBrokenR,bossPrevLeftY:g.bossPrevLeftY,bossPrevRightY:g.bossPrevRightY,
+      boss:g.boss?{...g.boss}:null,bossDeath:g.bossDeath?{...g.bossDeath,particles:g.bossDeath.particles.map(p=>({...p}))}:null,bossBullets:(g.bossBullets||[]).map(x=>({...x})),bossDefeated:g.bossDefeated,bossHeartsL:g.bossHeartsL,bossHeartsR:g.bossHeartsR,bossBrokenL:g.bossBrokenL,bossBrokenR:g.bossBrokenR,bossPrevLeftY:g.bossPrevLeftY,bossPrevRightY:g.bossPrevRightY,
       roundNumber: g.roundNumber,
       recentModes: [...(g.recentModes || [])],
 
