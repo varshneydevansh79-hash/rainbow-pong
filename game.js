@@ -1507,15 +1507,16 @@
     const g = app.game;
     if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
     if(g.mode==='BOSS BATTLE'){
+      g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
       const move=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'bossBrokenL':'bossBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){move('LEFT',app.localInput);move('RIGHT',app.remoteInput);}
       else if(app.room&&!app.isHost)move('RIGHT',app.localInput);
       else if(app.playerCount===2){move('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});move('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}
       else{
-        move('LEFT',app.localInput);
+        if(app.mouseActive&&g.bossBrokenL<=0)g.leftY=clamp(app.mouseY-g.paddleH/2,0,H-g.paddleH);else move('LEFT',app.localInput);
         if(g.bossBrokenR<=0){const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;const incoming=g.balls.filter(b=>b.vx>0).sort((a,b)=>b.x-a.x)[0];let target=incoming?incoming.y+g.ballSize/2-g.paddleH/2:H/2-g.paddleH/2;if(incoming&&bot.prediction){const frames=Math.max(0,(W-39-g.ballSize-incoming.x)/Math.max(.1,incoming.vx));const raw=incoming.y+g.ballSize/2+incoming.vy*frames;const span=H-g.ballSize,fold=((raw%(2*span))+2*span)%(2*span);target=(fold<=span?fold:2*span-fold)-g.paddleH/2+rand(-bot.error,bot.error);}const threat=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx<0).map(b=>({frames:(b.x-39)/Math.max(.1,-b.vx),y:b.y+b.vy*((b.x-39)/Math.max(.1,-b.vx))})).filter(t=>t.frames>0&&t.frames<100).sort((a,b)=>a.frames-b.frames)[0];if(threat&&threat.frames<=(100-bot.reaction*1.7)){const d=g.paddleH/2+22;const opts=[clamp(threat.y-d-g.paddleH/2,0,H-g.paddleH),clamp(threat.y+d-g.paddleH/2,0,H-g.paddleH)];target=opts.sort((a,b)=>Math.abs(a+g.paddleH/2-threat.y)-Math.abs(b+g.paddleH/2-threat.y)).reverse()[0]+rand(-bot.error*.2,bot.error*.2);}const speed=bot.speed;if(g.rightY<target-3)g.rightY=Math.min(target,g.rightY+speed);else if(g.rightY>target+3)g.rightY=Math.max(target,g.rightY-speed);}
       }
-      g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;return;
+      g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);return;
     }
     if(g.mode==='GUN MODE'){
       const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
