@@ -1528,7 +1528,8 @@
         if(app.mouseActive&&g.bossBrokenL<=0)g.leftY=clamp(app.mouseY-g.paddleH/2,0,H-g.paddleH);else move('LEFT',app.localInput);
         if(g.bossBrokenR<=0){
           const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
-          const paddlePlane=W-39-g.ballSize,span=H-g.ballSize;
+          const elite=app.botDifficulty==='ELITE';
+          const paddlePlane=W-39-g.ballSize,bulletPlane=W-39,span=H-g.ballSize;
           const foldY=y=>{const raw=((y%(2*span))+2*span)%(2*span);return raw<=span?raw:2*span-raw;};
           const incoming=g.balls.filter(b=>b.vx>0).sort((a,b)=>b.x-a.x)[0];
           let ballThreat=null;
@@ -1536,37 +1537,59 @@
             const frames=Math.max(0,(paddlePlane-incoming.x)/Math.max(.1,incoming.vx));
             ballThreat={frames,y:foldY(incoming.y+g.ballSize/2+incoming.vy*frames)};
           }
-          // Boss shots travel straight (they do not bounce off the arena walls).
-          // Predict their actual crossing of the right paddle's hit plane.
-          const bullets=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx>0&&b.x<W-39)
-            .map(b=>({frames:Math.max(0,(W-39-b.x)/Math.max(.1,b.vx)),y:b.y+b.vy*Math.max(0,(W-39-b.x)/Math.max(.1,b.vx))}))
-            .filter(t=>t.frames<=Math.max(70,bot.reaction*3)&&t.y>=-7&&t.y<=H+7)
+          // Predict each boss shot at the exact paddle crossing. Boss bullets do not bounce.
+          const bullets=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx>0&&b.x<bulletPlane)
+            .map(b=>{const frames=Math.max(0,(bulletPlane-b.x)/Math.max(.1,b.vx));return{frames,y:b.y+b.vy*frames,r:b.r||6};})
+            .filter(t=>t.frames<=Math.max(90,bot.reaction*4)&&t.y>=-t.r&&t.y<=H+t.r)
             .sort((a,b)=>a.frames-b.frames);
-          let targetY=ballThreat?ballThreat.y-g.paddleH/2:H/2-g.paddleH/2;
+          let targetY=ballThreat?clamp(ballThreat.y-g.paddleH/2,0,H-g.paddleH):H/2-g.paddleH/2;
           if(bullets.length){
-            const bullet=bullets[0],ballFirst=ballThreat&&ballThreat.frames+bot.reaction<bullet.frames;
-            if(!ballFirst){
-              const clearance=g.paddleH/2+7+16;
-              const candidates=[0,H-g.paddleH,
+            const bullet=bullets[0];
+            // Treat threats as sequential events: handle whichever reaches the paddle first,
+            // then immediately switch to the remaining threat on the next frame.
+            const ballCanBeHitFirst=ballThreat&&ballThreat.frames+ (elite?1:bot.reaction) < bullet.frames;
+            if(ballCanBeHitFirst){
+              targetY=clamp(ballThreat.y-g.paddleH/2,0,H-g.paddleH);
+            }else{
+              const clearance=g.paddleH/2+bullet.r+ (elite?22:16);
+              const safeTops=[
                 clamp(bullet.y-clearance-g.paddleH/2,0,H-g.paddleH),
-                clamp(bullet.y+clearance-g.paddleH/2,0,H-g.paddleH)];
+                clamp(bullet.y+clearance-g.paddleH/2,0,H-g.paddleH),
+                0,H-g.paddleH
+              ];
+              // Score reachable dodge positions by bullet clearance first, then how well
+              // they preserve a chance to reach the ball immediately after the shot passes.
+              const frames=Math.max(0,Math.min(bullet.frames,elite?bullet.frames:Math.max(0,bullet.frames-bot.reaction)));
+              const reachableLow=Math.max(0,g.rightY-bot.speed*frames);
+              const reachableHigh=Math.min(H-g.paddleH,g.rightY+bot.speed*frames);
+              const candidates=safeTops.map(y=>clamp(y,reachableLow,reachableHigh));
               targetY=candidates.sort((a,b)=>{
-                const score=y=>Math.abs(y+g.paddleH/2-bullet.y)*1.8-
-                  (ballThreat?Math.abs(y+g.paddleH/2-ballThreat.y)*.55:0)-
-                  Math.abs(y-g.rightY)*.08;
+                const score=y=>{
+                  const center=y+g.paddleH/2;
+                  const bulletGap=Math.abs(center-bullet.y);
+                  const ballMiss=ballThreat?Math.max(0,Math.abs(center-ballThreat.y)-g.paddleH/2):0;
+                  const ballUrgency=ballThreat?1/(1+Math.max(0,ballThreat.frames-bullet.frames)):0;
+                  return bulletGap*4-ballMiss*(ballUrgency?0.8:0.22)-Math.abs(y-g.rightY)*0.025;
+                };
                 return score(b)-score(a);
               })[0];
-            }else{
-              targetY=ballThreat.y-g.paddleH/2;
             }
           }
-          g.bossBotReactionTimer=Math.max(0,(g.bossBotReactionTimer||0)-1);
-          if(g.bossBotReactionTimer===0){
-            g.bossBotTargetY=clamp(targetY+rand(-bot.error*.18,bot.error*.18),0,H-g.paddleH);
-            g.bossBotReactionTimer=Math.max(2,bot.reaction);
+          // Elite reacts every frame with no deliberate hesitation or aim error.
+          // Other difficulties retain their established reaction delay and inaccuracy.
+          if(elite){
+            g.bossBotTargetY=targetY;
+            g.bossBotReactionTimer=0;
+          }else{
+            g.bossBotReactionTimer=Math.max(0,(g.bossBotReactionTimer||0)-1);
+            if(g.bossBotReactionTimer===0){
+              g.bossBotTargetY=clamp(targetY+rand(-bot.error*.18,bot.error*.18),0,H-g.paddleH);
+              g.bossBotReactionTimer=Math.max(2,bot.reaction);
+            }
           }
           const desired=clamp(g.bossBotTargetY??targetY,0,H-g.paddleH);
-          g.rightY=clamp(g.rightY+clamp(desired-g.rightY,-bot.speed,bot.speed),0,H-g.paddleH);
+          const moveSpeed=elite?Math.max(bot.speed,PADDLE_SPEED):bot.speed;
+          g.rightY=clamp(g.rightY+clamp(desired-g.rightY,-moveSpeed,moveSpeed),0,H-g.paddleH);
         }
       }
       g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);return;
