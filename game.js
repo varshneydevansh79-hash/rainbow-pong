@@ -200,7 +200,7 @@
       if (ui.endParticles) ui.endParticles.replaceChildren();
       ui.over?.classList.remove('win', 'loss');
     }
-    [ui.auth, ui.account, ui.home, ui.lobby, ui.leaderboard, ui.difficulty, ui.style, ui.game, ui.over].forEach(s => {
+    [ui.auth, ui.account, ui.home, ui.lobby, ui.leaderboard, ui.difficulty, ui.style, ui.sandboxTarget, ui.game, ui.over].forEach(s => {
       if (s) s.classList.add('hidden');
     });
     if (screen) screen.classList.remove('hidden');
@@ -773,8 +773,8 @@
 
     app.matchStarted = true;
 
-    const normalizedMode = String(mode || 'normal').toLowerCase();
-    const style = normalizedMode === 'normal' ? 'NORMAL' : 'CHAOS';
+    const normalizedMode = String(mode || 'normal').trim().toLowerCase();
+    const style = normalizedMode === 'normal' ? 'NORMAL' : normalizedMode === 'sandbox' ? 'SANDBOX' : 'CHAOS';
 
     startMatch(style, matchId);
   }
@@ -2033,7 +2033,7 @@
       setText(ui.overScore, `Final Score: ${g.scoreL} - ${g.scoreR}`);
       startEndParticles(isWin);
 
-      const winnerSide = g.scoreL >= WIN ? 'left' : 'right';
+      const winnerSide = g.scoreL >= (g.targetScore || WIN) ? 'left' : 'right';
       settleCompletedMatch(winnerSide).then(xpResult => {
         if (xpResult && xpResult.xp_change !== undefined) {
           setText(ui.overSubtitle, subtitle + ' · ' + (xpResult.xp_change >= 0 ? '+' : '') + xpResult.xp_change + ' XP');
