@@ -62,6 +62,9 @@
     home: byId('home-screen'),
     lobby: byId('lobby-screen'),
     style: byId('style-screen'),
+    sandboxTarget: byId('sandbox-target-screen'),
+    sandboxTargetBackBtn: byId('sandbox-target-back-button'),
+    sandboxBtn: byId('sandbox-button'),
     difficulty: byId('difficulty-screen'),
     difficultyBackBtn: byId('difficulty-back-button'),
     game: byId('game-screen'),
@@ -149,6 +152,7 @@
     isHost: false,
     roomPlayers: [],
     gameMode: 'CHAOS',
+    sandboxTargetScore: 7,
     botDifficulty: 'INTERMEDIATE',
     playerCount: 1,
     running: false,
@@ -1064,7 +1068,9 @@
 
     app.game = {
       style,
-      mode: style === 'NORMAL' ? 'NORMAL' : 'SPEED BALL',
+      targetScore: style === 'SANDBOX' ? (app.sandboxTargetScore || 7) : WIN,
+      activeModes: [],
+      mode: style === 'NORMAL' || style === 'SANDBOX' ? 'NORMAL' : 'SPEED BALL',
       recentModes: [],
       chaosModeQueue: style === 'CHAOS' ? shuffle(MODES) : [],
       roundNumber: 0,
@@ -2007,19 +2013,19 @@
 
     setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
 
-    if (g.scoreL >= WIN || g.scoreR >= WIN) {
+    if (g.scoreL >= (g.targetScore || WIN) || g.scoreR >= (g.targetScore || WIN)) {
       g.over = true;
       app.matchStarted = false;
       clearDisconnectTimers();
       stopLoop();
 
-      const title = g.scoreL >= WIN
+      const title = g.scoreL >= (g.targetScore || WIN)
         ? (app.playerCount === 2 ? 'PLAYER 1 WINS!' : 'YOU WIN!')
         : (app.playerCount === 2 ? 'PLAYER 2 WINS!' : 'YOU LOSE...');
 
       show(ui.over);
       setText(ui.overTitle, title);
-      const isWin = g.scoreL >= WIN;
+      const isWin = g.scoreL >= (g.targetScore || WIN);
       const subtitle = isWin
         ? (app.playerCount === 2 ? 'Dominant performance on the left side!' : 'Victory is yours! You defeated the machine.')
         : (app.playerCount === 2 ? 'Clutch victory on the right side!' : 'The computer won. Better luck next time.');
@@ -2862,6 +2868,8 @@
     return {
       style: g.style,
       mode: g.mode,
+      targetScore: g.targetScore || WIN,
+      activeModes: [...(g.activeModes || [])],
       gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldShotsL:g.gunHeldShotsL,gunHeldShotsR:g.gunHeldShotsR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
       boss:g.boss?{...g.boss}:null,bossDeath:g.bossDeath?{...g.bossDeath,particles:g.bossDeath.particles.map(p=>({...p}))}:null,bossBullets:(g.bossBullets||[]).map(x=>({...x})),bossDefeated:g.bossDefeated,bossHeartsL:g.bossHeartsL,bossHeartsR:g.bossHeartsR,bossBrokenL:g.bossBrokenL,bossBrokenR:g.bossBrokenR,bossPrevLeftY:g.bossPrevLeftY,bossPrevRightY:g.bossPrevRightY,
       roundNumber: g.roundNumber,
@@ -2936,7 +2944,7 @@
     if (!app.game || !s) return;
 
     Object.assign(app.game, s);
-    setText(ui.modeLabel, app.game.bossDefeated?'BOSS DEFEATED':'MODE: '+app.game.mode);
+    setText(ui.modeLabel, app.game.bossDefeated?'BOSS DEFEATED':(app.game.style==='SANDBOX'?'SANDBOX ARENA · '+(app.game.activeModes?.join(' + ')||'NORMAL'):'MODE: '+app.game.mode));
     setText(ui.hint, app.game.bossDefeated?'Boss defeated! The rest of this round is normal Pong.':(hints[app.game.mode]||''));
     setText(ui.score, `${app.game.scoreL} : ${app.game.scoreR}`);
     draw();
@@ -3185,6 +3193,19 @@
     } else {
       startMatch('NORMAL');
     }
+  });
+
+  ui.sandboxBtn?.addEventListener('click', () => { show(ui.sandboxTarget); });
+  ui.sandboxTargetBackBtn?.addEventListener('click', () => show(ui.style));
+  document.querySelectorAll('.sandbox-target-button').forEach(button => {
+    button.addEventListener('click', () => {
+      const target = Number(button.dataset.target);
+      if (![1,3,5,7,10].includes(target)) return;
+      app.sandboxTargetScore = target;
+      app.gameMode = 'SANDBOX';
+      if (app.room && app.isHost) startHostedGame();
+      else startMatch('SANDBOX');
+    });
   });
 
   ui.chaosBtn?.addEventListener('click', () => {
