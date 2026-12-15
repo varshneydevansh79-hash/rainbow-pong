@@ -1064,7 +1064,7 @@
 
     app.game = {
       style,
-      mode: style === 'NORMAL' ? 'NORMAL' : (style === 'GUN MODE' ? 'GUN MODE' : (style === 'BOSS BATTLE' ? 'BOSS BATTLE' : 'SPEED BALL')),
+      mode: style === 'NORMAL' ? 'NORMAL' : 'SPEED BALL',
       recentModes: [],
       chaosModeQueue: style === 'CHAOS' ? shuffle(MODES) : [],
       roundNumber: 0,
@@ -1143,12 +1143,9 @@
 
     if (g.style === 'NORMAL') {
       g.mode = 'NORMAL';
-    } else if (g.style === 'GUN MODE') {
-      g.mode = 'GUN MODE';
-    } else if (g.style === 'BOSS BATTLE') {
-      g.mode = 'BOSS BATTLE';
     } else {
       // Chaos Mode uses one shuffled deck per match: every mode appears once.
+      // Gun Mode and Boss Battle are included in this deck, never standalone.
       // With first-to-7 scoring, a match can contain at most 13 rounds.
       g.mode = g.chaosModeQueue.length ? g.chaosModeQueue.shift() : 'NORMAL';
       if (g.mode !== 'NORMAL') g.recentModes.push(g.mode);
@@ -3197,24 +3194,6 @@
       startHostedGame();
     } else {
       startMatch('CHAOS');
-    }
-  });
-
-  byId('gun-mode-button')?.addEventListener('click', () => {
-    app.gameMode = 'GUN MODE';
-    if (app.room && app.isHost) {
-      startHostedGame();
-    } else {
-      startMatch('GUN MODE');
-    }
-  });
-
-  byId('boss-battle-button')?.addEventListener('click', () => {
-    app.gameMode = 'BOSS BATTLE';
-    if (app.room && app.isHost) {
-      startHostedGame();
-    } else {
-      startMatch('BOSS BATTLE');
     }
   });
 
