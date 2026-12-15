@@ -50,43 +50,73 @@
     </div>
   </section>
 
-  <section id="home-screen" class="screen hidden">
-    <button id="help-button" class="help-button" aria-label="Help and instructions">?</button>
-    <div class="home-hero">
-      <p class="eyebrow">THE ARCADE IS OPEN</p>
-      <h1 class="rainbow-title">RAINBOW PONG</h1>
-      <p class="home-tagline">ONE ARENA. ENDLESS WAYS TO PLAY.</p>
-      <div class="menu-rally" aria-hidden="true">
-        <div class="mini-paddle left"></div>
-        <div class="mini-ball"></div>
-        <div class="mini-paddle right"></div>
+  <section id="home-screen" class="screen hidden home-screen">
+    <header class="arcade-topbar">
+      <a class="brand-lockup" href="#" aria-label="Rainbow Pong home">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span>RAINBOW <b>PONG</b></span>
+      </a>
+      <div class="topbar-actions">
+        <button id="account-button" class="account-button">MY ACCOUNT</button>
+        <button id="leaderboard-button" class="account-button">LEADERBOARD</button>
+        <button id="help-button" class="help-button" aria-label="Help and instructions">?</button>
       </div>
-      <p id="menu-welcome" class="welcome"></p>
-      <div class="menu-buttons home-play-actions">
-        <button id="one-player-button" class="green"><span class="button-main">1 PLAYER</span><span class="button-sub">VS COMPUTER</span></button>
-        <button id="two-player-button" class="cyan"><span class="button-main">2 PLAYERS</span><span class="button-sub">LOCAL MATCH</span></button>
-      </div>
-    </div>
+    </header>
 
-    <section class="online-panel" aria-labelledby="online-heading">
-      <div class="panel-heading">
-        <div>
-          <p class="eyebrow">PLAY WITH A FRIEND</p>
-          <h2 id="online-heading">ONLINE PARTY</h2>
+    <div class="home-layout">
+      <section class="home-main" aria-label="Play Rainbow Pong">
+        <div class="home-copy">
+          <p class="arcade-kicker"><span class="live-dot"></span> THE ARCADE IS OPEN</p>
+          <h1 class="rainbow-title">RAINBOW<br><span>PONG!</span></h1>
+          <p class="home-tagline">A little friendly competition never hurt.</p>
+          <p id="menu-welcome" class="welcome"></p>
         </div>
-        <span class="online-indicator">MULTIPLAYER</span>
-      </div>
-      <input id="nickname" maxlength="20" placeholder="Your account username" readonly aria-label="Your account username">
-      <input id="join-code-input" maxlength="5" placeholder="Enter a room code to join" aria-label="Room code">
-      <div class="menu-buttons">
-        <button id="host-button" class="cyan">HOST PARTY</button>
-        <button id="join-button" class="account-button">JOIN PARTY</button>
-      </div>
-    </section>
 
-    <div class="home-utility-actions">
-      <button id="account-button" class="account-button">ACCOUNT</button>
-      <button id="leaderboard-button" class="account-button">GLOBAL LEADERBOARD</button>
+        <div class="cabinet-preview" aria-label="Animated Pong preview">
+          <div class="cabinet-topline"><span>PLAYER 01</span><span>PLAYER 02</span></div>
+          <div class="menu-rally" aria-hidden="true">
+            <span class="cabinet-centerline"></span>
+            <div class="mini-paddle left"></div>
+            <div class="mini-ball"></div>
+            <div class="mini-paddle right"></div>
+          </div>
+          <div class="cabinet-rainbow" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="cabinet-caption">THE CLASSIC, WITH A TWIST</span>
+        </div>
+
+        <div class="home-play-area">
+          <p class="section-kicker">PICK YOUR GAME</p>
+          <div class="menu-buttons home-play-actions">
+            <button id="one-player-button" class="green"><span class="button-main">1 PLAYER</span><span class="button-sub">TAKE ON THE COMPUTER</span></button>
+            <button id="two-player-button" class="cyan"><span class="button-main">2 PLAYERS</span><span class="button-sub">PLAY SIDE BY SIDE</span></button>
+          </div>
+        </div>
+      </section>
+
+      <aside class="home-side">
+        <section class="online-panel" aria-labelledby="online-heading">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">BRING A FRIEND</p>
+              <h2 id="online-heading">PLAY ONLINE</h2>
+            </div>
+            <span class="online-indicator">ROOMS OPEN</span>
+          </div>
+          <p class="online-description">Make a room, share the code, and settle it on the court.</p>
+          <label class="field-label" for="nickname">YOUR PLAYER NAME</label>
+          <input id="nickname" maxlength="20" placeholder="Your account username" readonly aria-label="Your account username">
+          <label class="field-label" for="join-code-input">ROOM CODE</label>
+          <input id="join-code-input" maxlength="5" placeholder="Enter a friend's code" aria-label="Room code">
+          <div class="menu-buttons">
+            <button id="host-button" class="cyan">MAKE A ROOM</button>
+            <button id="join-button" class="account-button">JOIN A ROOM</button>
+          </div>
+        </section>
+        <div class="arcade-note">
+          <span class="note-star" aria-hidden="true">✳</span>
+          <div><strong>GOOD GAMES. GOOD VIBES.</strong><p>One arena. A whole lot of ways to play.</p></div>
+        </div>
+      </aside>
     </div>
 
     <div id="help-panel" class="help-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
