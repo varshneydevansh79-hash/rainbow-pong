@@ -1319,9 +1319,19 @@
       g.bossBullets.push({x:originX,y:boss.y,vx:dx/len*speed,vy:dy/len*speed,side:targetSide,r:7,age:0});
       boss.shootTimer=intervals[app.botDifficulty]||114;
     }
-    for(let i=g.bossBullets.length-1;i>=0;i--){const b=g.bossBullets[i];b.x+=b.vx;b.y+=b.vy;b.age++;
-      if(b.side==='LEFT'&&b.x<=39&&b.y>=g.leftY-5&&b.y<=g.leftY+g.paddleH+5){damageBossPaddle('LEFT');g.bossBullets.splice(i,1);continue;}
-      if(b.side==='RIGHT'&&b.x>=W-39&&b.y>=g.rightY-5&&b.y<=g.rightY+g.paddleH+5){damageBossPaddle('RIGHT');g.bossBullets.splice(i,1);continue;}
+    for(let i=g.bossBullets.length-1;i>=0;i--){
+      const b=g.bossBullets[i],oldX=b.x,oldY=b.y;
+      b.x+=b.vx;b.y+=b.vy;b.age++;
+      if(b.side==='LEFT'&&b.vx<0&&oldX>=39&&b.x<=39){
+        const t=(oldX-39)/(oldX-b.x),impactY=oldY+(b.y-oldY)*t;
+        if(g.bossBrokenL<=0&&impactY+b.r>=g.leftY&&impactY-b.r<=g.leftY+g.paddleH)damageBossPaddle('LEFT');
+        g.bossBullets.splice(i,1);continue;
+      }
+      if(b.side==='RIGHT'&&b.vx>0&&oldX<=W-39&&b.x>=W-39){
+        const t=(W-39-oldX)/(b.x-oldX),impactY=oldY+(b.y-oldY)*t;
+        if(g.bossBrokenR<=0&&impactY+b.r>=g.rightY&&impactY-b.r<=g.rightY+g.paddleH)damageBossPaddle('RIGHT');
+        g.bossBullets.splice(i,1);continue;
+      }
       if(b.x< -25||b.x>W+25||b.y< -30||b.y>H+30)g.bossBullets.splice(i,1);
     }
   }
@@ -2211,7 +2221,13 @@
       }
 
       if (b.x + g.ballSize < 0) {
-        if (g.mode === 'GUN MODE') {
+        if (g.mode === 'BOSS BATTLE') {
+          g.bossHeartsL = Math.max(0, g.bossHeartsL - 1);
+          loseLife('LEFT', g.bossHeartsL);
+          if (g.bossHeartsL <= 0) { point(1); return; }
+          respawn(b, 1);
+          g.countdown = 60;
+        } else if (g.mode === 'GUN MODE') {
           clearGunPowerup('LEFT');
           g.gunHeartsL = Math.max(0, g.gunHeartsL - 1);
           loseLife('LEFT', g.gunHeartsL);
@@ -2250,7 +2266,13 @@
         }
 
       } else if (b.x > W) {
-        if (g.mode === 'GUN MODE') {
+        if (g.mode === 'BOSS BATTLE') {
+          g.bossHeartsR = Math.max(0, g.bossHeartsR - 1);
+          loseLife('RIGHT', g.bossHeartsR);
+          if (g.bossHeartsR <= 0) { point(-1); return; }
+          respawn(b, -1);
+          g.countdown = 60;
+        } else if (g.mode === 'GUN MODE') {
           clearGunPowerup('RIGHT');
           g.gunHeartsR = Math.max(0, g.gunHeartsR - 1);
           loseLife('RIGHT', g.gunHeartsR);
