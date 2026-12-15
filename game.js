@@ -1311,7 +1311,8 @@
       const paddleY=left?g.leftY:g.rightY,prevY=left?g.bossPrevLeftY:g.bossPrevRightY,paddleVelocity=clamp(paddleY-prevY,-PADDLE_SPEED,PADDLE_SPEED);
       const speed=speeds[app.botDifficulty]||speeds.INTERMEDIATE,originX=boss.x+(left?-48:48),targetX=left?39:W-39;
       const travel=Math.abs(targetX-originX)/speed,lead={BEGINNER:.12,NOVICE:.28,INTERMEDIATE:.48,ADVANCED:.76,ELITE:1}[app.botDifficulty]??.48;
-      const targetY=clamp(paddleY+g.paddleH/2+paddleVelocity*travel*lead+rand(-errors[app.botDifficulty]||-22,errors[app.botDifficulty]||22),25,H-25);
+      const aimError=errors[app.botDifficulty]??22;
+      const targetY=clamp(paddleY+g.paddleH/2+paddleVelocity*travel*lead+rand(-aimError,aimError),25,H-25);
       const dx=targetX-originX,dy=targetY-boss.y,len=Math.hypot(dx,dy)||1;
       g.bossBullets.push({x:originX,y:boss.y,vx:dx/len*speed,vy:dy/len*speed,side:targetSide,r:7,age:0});
       boss.shootTimer=intervals[app.botDifficulty]||114;
@@ -1863,7 +1864,7 @@
     const g = app.game;
     if (!g) return;
     const centerX = side === 'LEFT' ? W / 4 : W * 3 / 4;
-    const heartX = centerX + (livesAfterLoss >= 1 ? 17 : -17);
+    const heartX = g.mode==='BOSS BATTLE' ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
     g.lifeBreaks ||= [];
     g.lifeBreaks.push({
       x: heartX,
@@ -2624,8 +2625,8 @@
       drawLifePair(W / 4, 88, g.dodgeLivesL);
       drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
     }
-    if(g.mode==='BOSS BATTLE'){
-      for(let i=0;i<3;i++){ctx.save();ctx.translate(28+i*21,27);ctx.scale(.55,.55);drawHeart(0,0,g.bossHeartsL>i);ctx.restore();ctx.save();ctx.translate(W-28-i*21,27);ctx.scale(.55,.55);drawHeart(0,0,g.bossHeartsR>i);ctx.restore();}
+    if(g.mode==='BOSS BATTLE'&&!g.bossDefeated){
+      for(let i=0;i<3;i++){drawHeart(W/4+(i-1)*34,88,g.bossHeartsL>i);drawHeart(W*3/4+(i-1)*34,88,g.bossHeartsR>i);}
     }
 
     drawLifeBreaks();
@@ -2788,8 +2789,8 @@
     if (!app.game || !s) return;
 
     Object.assign(app.game, s);
-    setText(ui.modeLabel, 'MODE: ' + app.game.mode);
-    setText(ui.hint, hints[app.game.mode] || '');
+    setText(ui.modeLabel, app.game.mode==='BOSS BATTLE'&&app.game.bossDefeated?'BOSS DEFEATED':'MODE: '+app.game.mode);
+    setText(ui.hint, app.game.mode==='BOSS BATTLE'&&app.game.bossDefeated?'Boss defeated! The rest of this round is normal Pong.':(hints[app.game.mode]||''));
     setText(ui.score, `${app.game.scoreL} : ${app.game.scoreR}`);
     draw();
   }
