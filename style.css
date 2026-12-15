@@ -1259,3 +1259,116 @@ input {
   from { left: calc(7% + 9px); transform: translateY(0); }
   to { left: calc(93% - 9px - 11px); transform: translateY(0); }
 }
+
+
+/* Decorative cabinet rally: visible rebounds, paddle reactions and rainbow energy. */
+#home-screen .menu-rally {
+  overflow: hidden;
+}
+#home-screen .menu-rally .mini-paddle {
+  animation: cabinet-paddle-rest 3.2s ease-in-out infinite !important;
+  transform-origin: center;
+  filter: drop-shadow(0 0 5px currentColor);
+}
+#home-screen .menu-rally .mini-paddle.left {
+  animation-name: cabinet-left-hit !important;
+  color: #55dce4;
+}
+#home-screen .menu-rally .mini-paddle.right {
+  animation-name: cabinet-right-hit !important;
+  color: #ff6ba6;
+}
+#home-screen .menu-rally .mini-ball {
+  left: calc(7% + 9px);
+  z-index: 4;
+  background: radial-gradient(circle at 32% 28%, #fff 0 22%, #fff0c8 55%, #ffad70 100%);
+  box-shadow: 0 0 5px #fff, 0 0 13px rgba(255,231,171,.9), 0 0 25px rgba(255,120,168,.55);
+  animation: cabinet-ball-rally 3.2s cubic-bezier(.42,0,.58,1) infinite !important;
+}
+#home-screen .menu-rally .mini-ball::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 1px solid rgba(255,238,190,.65);
+  border-radius: 50%;
+  opacity: 0;
+  animation: cabinet-impact-ring 3.2s ease-out infinite;
+}
+#home-screen .menu-rally .mini-ball::after {
+  content: "";
+  position: absolute;
+  width: 30px;
+  height: 4px;
+  top: 50%;
+  right: 55%;
+  border-radius: 50%;
+  background: linear-gradient(90deg, transparent, rgba(255,185,160,.08), rgba(255,238,190,.8));
+  filter: blur(1px);
+  transform: translateY(-50%);
+  transform-origin: right center;
+  animation: cabinet-ball-trail 3.2s ease-in-out infinite;
+}
+#home-screen .menu-rally .mini-paddle.left::after,
+#home-screen .menu-rally .mini-paddle.right::after {
+  content: "";
+  position: absolute;
+  inset: -8px -5px;
+  border-radius: 7px;
+  background: currentColor;
+  opacity: 0;
+  filter: blur(9px);
+  pointer-events: none;
+  animation: cabinet-paddle-flash 3.2s ease-out infinite;
+}
+#home-screen .menu-rally .mini-paddle.left::after { animation-delay: 0s; }
+#home-screen .menu-rally .mini-paddle.right::after { animation-delay: 1.6s; }
+#home-screen .cabinet-rainbow i {
+  transform-origin: left center;
+  animation: cabinet-rainbow-shimmer 2.8s ease-in-out infinite alternate;
+}
+#home-screen .cabinet-rainbow i:nth-child(2n) { animation-delay: -.7s; }
+#home-screen .cabinet-rainbow i:nth-child(3n) { animation-delay: -1.4s; }
+
+@keyframes cabinet-ball-rally {
+  0%, 3% { left: calc(7% + 9px); transform: translateY(0) scale(1); }
+  8% { left: calc(7% + 9px); transform: translateY(0) scale(1.28); }
+  48%, 52% { left: calc(93% - 9px - 11px); transform: translateY(-9px) scale(1); }
+  57% { left: calc(93% - 9px - 11px); transform: translateY(-9px) scale(1.28); }
+  97%, 100% { left: calc(7% + 9px); transform: translateY(0) scale(1); }
+}
+@keyframes cabinet-left-hit {
+  0%, 5%, 100% { transform: translateY(-50%) scaleX(1); filter: drop-shadow(0 0 4px #55dce4); }
+  7%, 10% { transform: translateY(-50%) scaleX(1.35); filter: drop-shadow(0 0 11px #55dce4); }
+  50%, 55% { transform: translateY(-50%) scaleX(1); }
+}
+@keyframes cabinet-right-hit {
+  0%, 50%, 55%, 100% { transform: translateY(-50%) scaleX(1); filter: drop-shadow(0 0 4px #ff6ba6); }
+  52%, 57% { transform: translateY(-50%) scaleX(1.35); filter: drop-shadow(0 0 11px #ff6ba6); }
+}
+@keyframes cabinet-impact-ring {
+  0%, 4%, 49%, 54%, 100% { opacity: 0; transform: scale(.45); }
+  7%, 10%, 52%, 57% { opacity: .8; transform: scale(1.15); }
+}
+@keyframes cabinet-ball-trail {
+  0%, 4%, 50%, 54%, 100% { opacity: .18; transform: translateY(-50%) scaleX(.35); }
+  25%, 75% { opacity: .9; transform: translateY(-50%) scaleX(1.15); }
+}
+@keyframes cabinet-paddle-flash {
+  0%, 3%, 100% { opacity: 0; }
+  7%, 10% { opacity: .45; }
+  50%, 55% { opacity: 0; }
+}
+@keyframes cabinet-rainbow-shimmer {
+  from { opacity: .78; transform: scaleX(.96); filter: brightness(.9); }
+  to { opacity: 1; transform: scaleX(1); filter: brightness(1.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #home-screen .menu-rally .mini-ball,
+  #home-screen .menu-rally .mini-paddle,
+  #home-screen .menu-rally .mini-ball::before,
+  #home-screen .menu-rally .mini-ball::after,
+  #home-screen .menu-rally .mini-paddle::after,
+  #home-screen .cabinet-rainbow i {
+    animation: none !important;
+  }
+}
