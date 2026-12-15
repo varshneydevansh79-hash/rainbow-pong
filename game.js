@@ -1985,7 +1985,7 @@
       b.y += b.vy;
       if(g.mode==='BOSS BATTLE'&&!g.bossDefeated&&g.boss){
         const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2,dx=(cx-g.boss.x)/52,dy=(cy-g.boss.y)/43,inside=dx*dx+dy*dy<=1;
-        if(inside&&!b.bossInside){g.boss.hp=Math.max(0,g.boss.hp-Math.floor(rand(5,8)));b.bossInside=true;if(g.boss.hp<=0){g.boss.hp=0;g.bossDefeated=true;g.boss=null;g.bossBullets=[];setText(ui.hint,'Boss defeated! The rest of this round is normal Pong.');setText(ui.modeLabel,'BOSS DEFEATED');}}
+        if(inside&&!b.bossInside){g.boss.hp=Math.max(0,g.boss.hp-Math.floor(rand(5,8)));b.bossInside=true;if(g.boss.hp<=0){g.boss.hp=0;g.bossDefeated=true;g.boss=null;g.bossBullets=[];g.mode='NORMAL';setText(ui.hint,'Boss defeated! The rest of this round is normal Pong.');setText(ui.modeLabel,'BOSS DEFEATED');}}
         else if(!inside)b.bossInside=false;
       }
 
@@ -2790,8 +2790,8 @@
     if (!app.game || !s) return;
 
     Object.assign(app.game, s);
-    setText(ui.modeLabel, app.game.mode==='BOSS BATTLE'&&app.game.bossDefeated?'BOSS DEFEATED':'MODE: '+app.game.mode);
-    setText(ui.hint, app.game.mode==='BOSS BATTLE'&&app.game.bossDefeated?'Boss defeated! The rest of this round is normal Pong.':(hints[app.game.mode]||''));
+    setText(ui.modeLabel, app.game.bossDefeated?'BOSS DEFEATED':'MODE: '+app.game.mode);
+    setText(ui.hint, app.game.bossDefeated?'Boss defeated! The rest of this round is normal Pong.':(hints[app.game.mode]||''));
     setText(ui.score, `${app.game.scoreL} : ${app.game.scoreR}`);
     draw();
   }
