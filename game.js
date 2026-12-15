@@ -1516,7 +1516,48 @@
       else if(app.playerCount===2){move('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});move('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}
       else{
         if(app.mouseActive&&g.bossBrokenL<=0)g.leftY=clamp(app.mouseY-g.paddleH/2,0,H-g.paddleH);else move('LEFT',app.localInput);
-        if(g.bossBrokenR<=0){const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;const incoming=g.balls.filter(b=>b.vx>0).sort((a,b)=>b.x-a.x)[0];let target=incoming?incoming.y+g.ballSize/2-g.paddleH/2:H/2-g.paddleH/2;if(incoming&&bot.prediction){const frames=Math.max(0,(W-39-g.ballSize-incoming.x)/Math.max(.1,incoming.vx));const raw=incoming.y+g.ballSize/2+incoming.vy*frames;const span=H-g.ballSize,fold=((raw%(2*span))+2*span)%(2*span);target=(fold<=span?fold:2*span-fold)-g.paddleH/2+rand(-bot.error,bot.error);}const threat=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx>0&&b.x<W-39).map(b=>({frames:(W-39-b.x)/Math.max(.1,b.vx),y:b.y+b.vy*((W-39-b.x)/Math.max(.1,b.vx))})).filter(t=>t.frames>0&&t.frames<Math.max(110,bot.reaction*4)).sort((a,b)=>a.frames-b.frames)[0];if(threat&&threat.frames<=Math.max(110,bot.reaction*4)){const clearance=g.paddleH/2+7+10;const opts=[0,H-g.paddleH,clamp(threat.y-clearance-g.paddleH/2,0,H-g.paddleH),clamp(threat.y+clearance-g.paddleH/2,0,H-g.paddleH)];target=opts.sort((a,b)=>Math.abs(b+g.paddleH/2-threat.y)-Math.abs(a+g.paddleH/2-threat.y))[0]+rand(-bot.error*.08,bot.error*.08);}const speed=bot.speed;if(g.rightY<target-3)g.rightY=Math.min(target,g.rightY+speed);else if(g.rightY>target+3)g.rightY=Math.max(target,g.rightY-speed);}
+        if(g.bossBrokenR<=0){
+          const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
+          const paddlePlane=W-39-g.ballSize,span=H-g.ballSize;
+          const foldY=y=>{const raw=((y%(2*span))+2*span)%(2*span);return raw<=span?raw:2*span-raw;};
+          const incoming=g.balls.filter(b=>b.vx>0).sort((a,b)=>b.x-a.x)[0];
+          let ballThreat=null;
+          if(incoming){
+            const frames=Math.max(0,(paddlePlane-incoming.x)/Math.max(.1,incoming.vx));
+            ballThreat={frames,y:foldY(incoming.y+g.ballSize/2+incoming.vy*frames)};
+          }
+          // Boss shots travel straight (they do not bounce off the arena walls).
+          // Predict their actual crossing of the right paddle's hit plane.
+          const bullets=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx>0&&b.x<W-39)
+            .map(b=>({frames:Math.max(0,(W-39-b.x)/Math.max(.1,b.vx)),y:b.y+b.vy*Math.max(0,(W-39-b.x)/Math.max(.1,b.vx))}))
+            .filter(t=>t.frames<=Math.max(70,bot.reaction*3)&&t.y>=-7&&t.y<=H+7)
+            .sort((a,b)=>a.frames-b.frames);
+          let targetY=ballThreat?ballThreat.y-g.paddleH/2:H/2-g.paddleH/2;
+          if(bullets.length){
+            const bullet=bullets[0],ballFirst=ballThreat&&ballThreat.frames+bot.reaction<bullet.frames;
+            if(!ballFirst){
+              const clearance=g.paddleH/2+7+16;
+              const candidates=[0,H-g.paddleH,
+                clamp(bullet.y-clearance-g.paddleH/2,0,H-g.paddleH),
+                clamp(bullet.y+clearance-g.paddleH/2,0,H-g.paddleH)];
+              targetY=candidates.sort((a,b)=>{
+                const score=y=>Math.abs(y+g.paddleH/2-bullet.y)*1.8-
+                  (ballThreat?Math.abs(y+g.paddleH/2-ballThreat.y)*.55:0)-
+                  Math.abs(y-g.rightY)*.08;
+                return score(b)-score(a);
+              })[0];
+            }else{
+              targetY=ballThreat.y-g.paddleH/2;
+            }
+          }
+          g.bossBotReactionTimer=Math.max(0,(g.bossBotReactionTimer||0)-1);
+          if(g.bossBotReactionTimer===0){
+            g.bossBotTargetY=clamp(targetY+rand(-bot.error*.18,bot.error*.18),0,H-g.paddleH);
+            g.bossBotReactionTimer=Math.max(2,bot.reaction);
+          }
+          const desired=clamp(g.bossBotTargetY??targetY,0,H-g.paddleH);
+          g.rightY=clamp(g.rightY+clamp(desired-g.rightY,-bot.speed,bot.speed),0,H-g.paddleH);
+        }
       }
       g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);return;
     }
