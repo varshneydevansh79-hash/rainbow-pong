@@ -24,7 +24,7 @@
 
   const MODES = [
     'SPEED BALL', 'DONT HIT JUICE', 'FLAPPY BIRD', 'BIG BALLS',
-    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE', 'GUN MODE'
+    'INVISIBLE WALL', 'MULTI-BALL', 'DODGEBALL', 'THE REVERSE', 'AIR HOCKEY', 'SHATTER PONG', 'CIRCULAR MODE', 'GUN MODE', 'BOSS BATTLE'
   ];
 
   const $ = s => document.querySelector(s);
@@ -178,6 +178,7 @@
     'SHATTER PONG': 'Every paddle hit breaks off the shorter section. The longer section survives; a center hit cuts the paddle in half.',
     'CIRCULAR MODE': 'Curved paddles orbit the circular arena. W/S or Up/Down move clockwise/counterclockwise. Only paddles bounce the ball.',
     'GUN MODE': 'Shoot rainbow bullets with Space or tap. Collect power-ups and protect your 5 hearts!',
+    'BOSS BATTLE': 'Work together to defeat the moving boss. Hit it with the ball, dodge its rainbow shots, and protect your 3 hearts!',
   };
 
 
@@ -1177,6 +1178,13 @@
     g.boosts = [];
     g.balls = [];
     g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunHeldShotsL=g.gunHeldShotsR=0; g.gunHeldExpireL=g.gunHeldExpireR=0; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=10*FPS;
+    g.boss=null;g.bossBullets=[];g.bossDefeated=false;g.bossHeartsL=g.bossHeartsR=3;g.bossBrokenL=g.bossBrokenR=0;g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
+    if(g.mode==='BOSS BATTLE'){
+      const ranges={BEGINNER:[60,63],NOVICE:[64,66],INTERMEDIATE:[67,69],ADVANCED:[70,72],ELITE:[73,75]};
+      const [lo,hi]=ranges[app.botDifficulty]||ranges.INTERMEDIATE;
+      g.boss={x:W/2,y:H/2,hp:Math.floor(rand(lo,hi+1)),maxHp:0,motionFrame:0,shootTimer:95,erraticTarget:H/2,erraticChange:0,glow:0};
+      g.boss.maxHp=g.boss.hp;g.bossBullets=[];g.bossDefeated=false;
+    }
 
     if (g.mode === 'DONT HIT JUICE') {
       g.juiceLivesL = g.juiceLivesR = 2;
@@ -1232,7 +1240,7 @@
       // perfectly horizontal, AFK-friendly rally cannot happen.
       const launchAngle = (Math.random() < 0.5 ? -1 : 1) * rand(.28, .50);
       g.balls.push({
-        x: W / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : ox),
+        x: W / 2 - g.ballSize / 2 + (g.mode === 'BOSS BATTLE' ? -dir * 90 : (g.mode === 'CIRCULAR MODE' ? 0 : ox)),
         y: H / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : oy),
         vx: dir * roundBallSpeed * Math.cos(launchAngle),
         vy: roundBallSpeed * Math.sin(launchAngle),
@@ -1280,6 +1288,40 @@
   function spawnGunPower(){const g=app.game;if(g.gunPowerups.length>=2)return;const types=g.gunHeartsL+g.gunHeartsR<=3?['DOUBLE','TRIPLE','SHIELD','REVIVE']:['DOUBLE','TRIPLE','SHIELD'];let x=W/2,y=H/2;for(let i=0;i<60;i++){x=rand(100,W-100);y=rand(65,H-65);if(g.balls.every(b=>Math.hypot(x-b.x-g.ballSize/2,y-b.y-g.ballSize/2)>85))break;}g.gunPowerups.push({x,y,type:choice(types),r:19});}
   function clearGunPowerup(side){const g=app.game;if(!g)return;const suffix=side==='LEFT'?'L':'R';g['gunHeld'+suffix]=null;g['gunHeldShots'+suffix]=0;g['gunHeldExpire'+suffix]=0;}
   function damageGunPaddle(side){const g=app.game,left=side==='LEFT',hk=left?'gunHeartsL':'gunHeartsR',bk=left?'gunBrokenL':'gunBrokenR',sk=left?'gunShieldL':'gunShieldR';if(g[sk]>0||g[bk]>0)return;g[hk]=Math.max(0,g[hk]-1);g[bk]=42;const x=left?32:768,y=(left?g.leftY:g.rightY)+g.paddleH/2;for(let i=0;i<12;i++){const a=i*Math.PI/6;g.gunEffects.push({x,y,vx:Math.cos(a)*rand(1,4),vy:Math.sin(a)*rand(1,4),age:0,side});}if(!g[hk]){clearGunPowerup(side);point(left?1:-1);}}
+  function damageBossPaddle(side){
+    const g=app.game,left=side==='LEFT',hk=left?'bossHeartsL':'bossHeartsR',bk=left?'bossBrokenL':'bossBrokenR';
+    if(g[bk]>0)return;g[hk]=Math.max(0,g[hk]-1);g[bk]=42;loseLife(side,g[hk]);
+    for(let i=0;i<5;i++)g.shatterPieces.push({side,y:(left?g.leftY:g.rightY)+i*g.paddleH/5,h:g.paddleH/5,age:0,vx:rand(-2.8,2.8),vy:rand(-4,4)});
+    if(g[hk]<=0)point(left?1:-1);
+  }
+  function updateBossMode(){
+    const g=app.game;if(!g||g.mode!=='BOSS BATTLE'||g.bossDefeated||!g.boss)return;
+    const boss=g.boss,bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
+    boss.motionFrame++;boss.glow=(boss.glow||0)+.08;
+    const cycle=boss.motionFrame%300;
+    if(cycle<240){boss.y=H/2+Math.sin(boss.motionFrame*.018)*112;}
+    else{if((boss.erraticChange||0)<=0){boss.erraticTarget=rand(115,H-115);boss.erraticChange=Math.floor(rand(8,22));}boss.erraticChange--;boss.y+=(boss.erraticTarget-boss.y)*.19+rand(-4.2,4.2);}
+    boss.y=clamp(boss.y,95,H-95);
+    const intervals={BEGINNER:150,NOVICE:132,INTERMEDIATE:114,ADVANCED:96,ELITE:80};
+    const speeds={BEGINNER:4.0,NOVICE:4.5,INTERMEDIATE:5.0,ADVANCED:5.6,ELITE:6.2};
+    const errors={BEGINNER:48,NOVICE:34,INTERMEDIATE:22,ADVANCED:10,ELITE:3};
+    boss.shootTimer--;
+    if(boss.shootTimer<=0){
+      const ball=g.balls[0],targetSide=ball&&ball.x+g.ballSize/2<W/2?'LEFT':'RIGHT',left=targetSide==='LEFT';
+      const paddleY=left?g.leftY:g.rightY,prevY=left?g.bossPrevLeftY:g.bossPrevRightY,paddleVelocity=clamp(paddleY-prevY,-PADDLE_SPEED,PADDLE_SPEED);
+      const speed=speeds[app.botDifficulty]||speeds.INTERMEDIATE,originX=boss.x+(left?-48:48),targetX=left?39:W-39;
+      const travel=Math.abs(targetX-originX)/speed,lead={BEGINNER:.12,NOVICE:.28,INTERMEDIATE:.48,ADVANCED:.76,ELITE:1}[app.botDifficulty]??.48;
+      const targetY=clamp(paddleY+g.paddleH/2+paddleVelocity*travel*lead+rand(-errors[app.botDifficulty]||-22,errors[app.botDifficulty]||22),25,H-25);
+      const dx=targetX-originX,dy=targetY-boss.y,len=Math.hypot(dx,dy)||1;
+      g.bossBullets.push({x:originX,y:boss.y,vx:dx/len*speed,vy:dy/len*speed,side:targetSide,r:7,age:0});
+      boss.shootTimer=intervals[app.botDifficulty]||114;
+    }
+    for(let i=g.bossBullets.length-1;i>=0;i--){const b=g.bossBullets[i];b.x+=b.vx;b.y+=b.vy;b.age++;
+      if(b.side==='LEFT'&&b.x<=39&&b.y>=g.leftY-5&&b.y<=g.leftY+g.paddleH+5){damageBossPaddle('LEFT');g.bossBullets.splice(i,1);continue;}
+      if(b.side==='RIGHT'&&b.x>=W-39&&b.y>=g.rightY-5&&b.y<=g.rightY+g.paddleH+5){damageBossPaddle('RIGHT');g.bossBullets.splice(i,1);continue;}
+      if(b.x< -25||b.x>W+25||b.y< -30||b.y>H+30)g.bossBullets.splice(i,1);
+    }
+  }
   function updateGunMode(){
     const g=app.game;for(const k of ['gunCooldownL','gunCooldownR','gunShieldL','gunShieldR','gunBrokenL','gunBrokenR'])if(g[k]>0)g[k]--;for(const side of ['L','R']){const ek='gunHeldExpire'+side,hk='gunHeld'+side,sk='gunHeldShots'+side;if(g[ek]>0&&--g[ek]===0){g[hk]=null;g[sk]=0;}}
     g.gunEffects.forEach(e=>{e.x+=e.vx;e.y+=e.vy;e.age++;});g.gunEffects=g.gunEffects.filter(e=>e.age<42);
@@ -1463,6 +1505,17 @@
   function movePaddles() {
     const g = app.game;
     if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
+    if(g.mode==='BOSS BATTLE'){
+      const move=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'bossBrokenL':'bossBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
+      if(app.room&&app.isHost){move('LEFT',app.localInput);move('RIGHT',app.remoteInput);}
+      else if(app.room&&!app.isHost)move('RIGHT',app.localInput);
+      else if(app.playerCount===2){move('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});move('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}
+      else{
+        move('LEFT',app.localInput);
+        if(g.bossBrokenR<=0){const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;const incoming=g.balls.filter(b=>b.vx>0).sort((a,b)=>b.x-a.x)[0];let target=incoming?incoming.y+g.ballSize/2-g.paddleH/2:H/2-g.paddleH/2;if(incoming&&bot.prediction){const frames=Math.max(0,(W-39-g.ballSize-incoming.x)/Math.max(.1,incoming.vx));const raw=incoming.y+g.ballSize/2+incoming.vy*frames;const span=H-g.ballSize,fold=((raw%(2*span))+2*span)%(2*span);target=(fold<=span?fold:2*span-fold)-g.paddleH/2+rand(-bot.error,bot.error);}const threat=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx<0).map(b=>({frames:(b.x-39)/Math.max(.1,-b.vx),y:b.y+b.vy*((b.x-39)/Math.max(.1,-b.vx))})).filter(t=>t.frames>0&&t.frames<100).sort((a,b)=>a.frames-b.frames)[0];if(threat&&threat.frames<=(100-bot.reaction*1.7)){const d=g.paddleH/2+22;const opts=[clamp(threat.y-d-g.paddleH/2,0,H-g.paddleH),clamp(threat.y+d-g.paddleH/2,0,H-g.paddleH)];target=opts.sort((a,b)=>Math.abs(a+g.paddleH/2-threat.y)-Math.abs(b+g.paddleH/2-threat.y)).reverse()[0]+rand(-bot.error*.2,bot.error*.2);}const speed=bot.speed;if(g.rightY<target-3)g.rightY=Math.min(target,g.rightY+speed);else if(g.rightY>target+3)g.rightY=Math.max(target,g.rightY-speed);}
+      }
+      g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;return;
+    }
     if(g.mode==='GUN MODE'){
       const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}
@@ -1627,6 +1680,12 @@
           const canReact = danger.frames <= reactionWindow;
           if (canReact) targetY = clamp(safe + rand(-bot.error*.25, bot.error*.25), 0, H-rightH);
         }
+      }
+      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated){
+        const threats=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx<0&&b.x>40)
+          .map(b=>({frames:Math.max(0,(b.x-39)/Math.max(.1,-b.vx)),y:b.y+b.vy*Math.max(0,(b.x-39)/Math.max(.1,-b.vx))}))
+          .filter(t=>t.frames<=100).sort((a,b)=>a.frames-b.frames);
+        if(threats.length){const danger=threats[0],clearance=rightH/2+18;const opts=[clamp(danger.y-clearance-rightH/2,0,H-rightH),clamp(danger.y+clearance-rightH/2,0,H-rightH)];const safe=opts.sort((a,b)=>Math.abs(a+rightH/2-danger.y)-Math.abs(b+rightH/2-danger.y)).reverse()[0];if(danger.frames<=clamp(100-bot.reaction*1.7,35,90))targetY=clamp(safe+rand(-bot.error*.2,bot.error*.2),0,H-rightH);}
       }
       const aiSpeed = bot.speed;
       if (g.rightY < targetY - 3) g.rightY = Math.min(targetY, g.rightY + aiSpeed);
@@ -1922,6 +1981,11 @@
 
       b.x += b.vx;
       b.y += b.vy;
+      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated&&g.boss){
+        const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2,dx=(cx-g.boss.x)/52,dy=(cy-g.boss.y)/43,inside=dx*dx+dy*dy<=1;
+        if(inside&&!b.bossInside){g.boss.hp=Math.max(0,g.boss.hp-Math.floor(rand(5,8)));b.bossInside=true;if(g.boss.hp<=0){g.boss.hp=0;g.bossDefeated=true;g.boss=null;g.bossBullets=[];setText(ui.hint,'Boss defeated! The rest of this round is normal Pong.');setText(ui.modeLabel,'BOSS DEFEATED');}}
+        else if(!inside)b.bossInside=false;
+      }
 
       if (b.y <= 0) {
         b.y = 0;
@@ -2080,7 +2144,7 @@
       if (crossedLeft) {
         const t = (oldX - leftPlane) / (oldX - b.x);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((g.mode!=='GUN MODE'||g.gunBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
+        if ((g.mode!=='GUN MODE'||g.gunBrokenL<=0) && (g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
           b.y = impactY;
           if (g.mode === 'SHATTER PONG') shatterPaddle('LEFT', impactY + g.ballSize / 2);
           bounce(b, g.leftY, 1, 'left');
@@ -2092,7 +2156,7 @@
       if (crossedRight) {
         const t = (rightPlane - oldX) / (b.x - oldX);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((g.mode!=='GUN MODE'||g.gunBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
+        if ((g.mode!=='GUN MODE'||g.gunBrokenR<=0) && (g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
           b.y = impactY;
           if (g.mode === 'SHATTER PONG') shatterPaddle('RIGHT', impactY + g.ballSize / 2);
           bounce(b, g.rightY, -1, 'right');
@@ -2244,6 +2308,7 @@
       });
     }
 
+    if(g.bossBrokenL>0)g.bossBrokenL--;if(g.bossBrokenR>0)g.bossBrokenR--;
     if (g.countdown > 0) {
       g.countdown--;
     } else {
@@ -2294,6 +2359,7 @@
       // Run Gun Mode projectile collisions after the ball has moved, using both
       // objects' actual previous/current positions rather than predicted velocity.
       if(g.mode==='GUN MODE') updateGunMode();
+      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated)updateBossMode();
     }
 
     draw();
@@ -2558,6 +2624,9 @@
       drawLifePair(W / 4, 88, g.dodgeLivesL);
       drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
     }
+    if(g.mode==='BOSS BATTLE'){
+      for(let i=0;i<3;i++){ctx.save();ctx.translate(28+i*21,27);ctx.scale(.55,.55);drawHeart(0,0,g.bossHeartsL>i);ctx.restore();ctx.save();ctx.translate(W-28-i*21,27);ctx.scale(.55,.55);drawHeart(0,0,g.bossHeartsR>i);ctx.restore();}
+    }
 
     drawLifeBreaks();
 
@@ -2566,7 +2635,11 @@
       drawFlappyWings(W - 25 - PW, g.rightY, g.paddleH, 'right', g.rightWing, .66);
     }
     if(g.mode==='GUN MODE') drawGunOverlay();
-    else { drawPaddle(25, g.leftY, paddleHeight('left'), 0); drawPaddle(W - 25 - PW, g.rightY, paddleHeight('right'), .66); }
+    else {
+      if(g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
+      if(g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
+    }
+    if(g.mode==='BOSS BATTLE')drawBossBattleOverlay();
     (g.shatterPieces || []).forEach(piece => {
       const progress = piece.age / 45;
       ctx.save();
@@ -2615,6 +2688,26 @@
     }
   }
 
+  function drawBossBattleOverlay(){
+    const g=app.game;if(!g)return;
+    if(g.boss&&!g.bossDefeated){const b=g.boss,x=b.x,y=b.y;ctx.save();ctx.translate(x,y);ctx.shadowBlur=24;ctx.shadowColor='#8c58ff';
+      // A living, deep-sea/dragon-like creature: layered hide, muscular neck,
+      // swept fins, horns, luminous eyes and a tooth-lined jaw.
+      const body=ctx.createRadialGradient(-12,-17,8,0,0,76);body.addColorStop(0,'#7ed8c7');body.addColorStop(.38,'#286b70');body.addColorStop(.78,'#182b48');body.addColorStop(1,'#090d22');
+      ctx.fillStyle='#13263d';ctx.beginPath();ctx.moveTo(-42,-18);ctx.quadraticCurveTo(-72,-55,-88,-34);ctx.quadraticCurveTo(-78,-8,-54,1);ctx.quadraticCurveTo(-82,29,-62,46);ctx.quadraticCurveTo(-34,34,-30,17);ctx.closePath();ctx.fill();
+      ctx.fillStyle=body;ctx.beginPath();ctx.moveTo(-51,-20);ctx.bezierCurveTo(-35,-48,19,-49,45,-23);ctx.bezierCurveTo(68,-4,59,26,29,35);ctx.bezierCurveTo(3,49,-37,31,-52,11);ctx.bezierCurveTo(-64,-2,-62,-11,-51,-20);ctx.fill();
+      ctx.fillStyle='#244f61';ctx.beginPath();ctx.moveTo(-30,-28);ctx.quadraticCurveTo(-45,-65,-25,-58);ctx.quadraticCurveTo(-7,-49,-8,-29);ctx.quadraticCurveTo(4,-61,16,-55);ctx.quadraticCurveTo(23,-47,10,-25);ctx.fill();
+      ctx.fillStyle='#3b8790';ctx.beginPath();ctx.moveTo(25,-20);ctx.bezierCurveTo(50,-39,74,-28,79,-10);ctx.bezierCurveTo(83,9,66,24,43,24);ctx.quadraticCurveTo(27,14,25,-20);ctx.fill();
+      ctx.fillStyle='#102036';ctx.beginPath();ctx.moveTo(40,8);ctx.quadraticCurveTo(62,16,80,4);ctx.quadraticCurveTo(72,37,44,31);ctx.closePath();ctx.fill();
+      ctx.fillStyle='#d8f5d7';for(let i=0;i<6;i++){const tx=48+i*4;ctx.beginPath();ctx.moveTo(tx,11);ctx.lineTo(tx+3,21+(i%2)*3);ctx.lineTo(tx+5,10);ctx.fill();}
+      ctx.fillStyle='#f7d76b';ctx.shadowBlur=12;ctx.shadowColor='#ffe66b';ctx.beginPath();ctx.ellipse(54,-9,5,3,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#172033';ctx.beginPath();ctx.ellipse(55,-9,1.4,3,0,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='rgba(163,235,218,.55)';ctx.lineWidth=2;for(let i=0;i<5;i++){ctx.beginPath();ctx.moveTo(-28+i*11,-25+Math.sin(i)*3);ctx.quadraticCurveTo(-15+i*10,0,-24+i*10,20);ctx.stroke();}
+      ctx.restore();
+      const barW=250,barX=(W-barW)/2,barY=18;ctx.save();ctx.fillStyle='rgba(5,8,22,.85)';ctx.fillRect(barX-5,barY-5,barW+10,27);ctx.fillStyle='#291b3b';ctx.fillRect(barX,barY,barW,13);const ratio=clamp(b.hp/b.maxHp,0,1),grad=ctx.createLinearGradient(barX,0,barX+barW,0);grad.addColorStop(0,'#ff3f8e');grad.addColorStop(.5,'#b64dff');grad.addColorStop(1,'#35eaff');ctx.fillStyle=grad;ctx.fillRect(barX,barY,barW*ratio,13);ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=1;ctx.strokeRect(barX,barY,barW,13);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='bold 12px Arial';ctx.fillText(`BOSS  ${b.hp} / ${b.maxHp}`,W/2,barY+34);ctx.restore();
+    }
+    g.bossBullets.forEach(b=>{ctx.save();ctx.translate(b.x,b.y);ctx.shadowBlur=16;ctx.shadowColor='#ff5bd8';const grad=ctx.createLinearGradient(-b.vx*2,-b.vy*2,b.vx*2,b.vy*2);grad.addColorStop(0,'#ff4cba');grad.addColorStop(.5,'#ffe85b');grad.addColorStop(1,'#48eaff');ctx.fillStyle=grad;ctx.beginPath();ctx.ellipse(0,0,11,6,Math.atan2(b.vy,b.vx),0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.2;ctx.stroke();ctx.restore();});
+  }
+
   function makeSnapshot() {
     const g = app.game;
 
@@ -2622,6 +2715,7 @@
       style: g.style,
       mode: g.mode,
       gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldShotsL:g.gunHeldShotsL,gunHeldShotsR:g.gunHeldShotsR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
+      boss:g.boss?{...g.boss}:null,bossBullets:(g.bossBullets||[]).map(x=>({...x})),bossDefeated:g.bossDefeated,bossHeartsL:g.bossHeartsL,bossHeartsR:g.bossHeartsR,bossBrokenL:g.bossBrokenL,bossBrokenR:g.bossBrokenR,bossPrevLeftY:g.bossPrevLeftY,bossPrevRightY:g.bossPrevRightY,
       roundNumber: g.roundNumber,
       recentModes: [...(g.recentModes || [])],
 
