@@ -1241,3 +1241,21 @@ input {
   .button-sub {font-size:7px}
   #home-screen .online-panel {padding:17px 14px}
 }
+
+
+/* Homepage Pong preview: keep the ball between paddle faces.
+   The paddles stay centered so the decorative rally never shows a missed hit. */
+#home-screen .menu-rally .mini-paddle {
+  animation: none !important;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#home-screen .menu-rally .mini-ball {
+  top: 50%;
+  left: calc(7% + 9px);
+  animation: menu-ball-between-paddles 2.4s ease-in-out infinite alternate !important;
+}
+@keyframes menu-ball-between-paddles {
+  from { left: calc(7% + 9px); transform: translateY(0); }
+  to { left: calc(93% - 9px - 11px); transform: translateY(0); }
+}
