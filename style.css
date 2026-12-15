@@ -1062,3 +1062,182 @@ p { color: var(--muted-strong); }
   .account-actions, .result-actions, .lobby-actions { flex-direction: column; align-items: center; }
   .account-actions button, .result-actions button, .lobby-actions button { width: 100%; }
 }
+
+
+/* THE INDIE ARCADE — Rainbow Pong homepage identity */
+:root {
+  --bg: #171321;
+  --bg-raised: #211a2d;
+  --surface: #292238;
+  --surface-raised: #342b45;
+  --surface-soft: rgba(41,34,56,.88);
+  --line: rgba(255,232,214,.13);
+  --line-strong: rgba(255,232,214,.24);
+  --text: #fff7ed;
+  --muted: #b8aebe;
+  --muted-strong: #d7cbd8;
+  --cyan: #55dce4;
+  --pink: #ff6ba6;
+  --violet: #a78bfa;
+  --gold: #ffd166;
+  --green: #83e3a7;
+  --shadow-panel: 0 18px 50px rgba(5,2,12,.32);
+}
+body {
+  background:
+    radial-gradient(ellipse at 12% 10%, rgba(255,107,166,.10), transparent 32%),
+    radial-gradient(ellipse at 88% 78%, rgba(85,220,228,.09), transparent 34%),
+    #171321;
+}
+body::before {
+  opacity: .12;
+  background-image: radial-gradient(rgba(255,247,237,.42) .65px, transparent .65px);
+  background-size: 17px 17px;
+  mask-image: linear-gradient(to bottom, black, transparent 88%);
+}
+.screen {
+  border-color: rgba(255,232,214,.13);
+  border-radius: 18px;
+  background: linear-gradient(145deg, rgba(35,28,47,.98), rgba(25,20,35,.98));
+}
+.screen::after { display: none; }
+button { border-radius: 9px; box-shadow: 0 3px 0 rgba(0,0,0,.18); }
+button:hover:not(:disabled) { box-shadow: 0 5px 0 rgba(0,0,0,.16); }
+button.account-button {
+  color: var(--text);
+  background: #30273e;
+  border-color: rgba(255,232,214,.16);
+}
+input {
+  border-radius: 8px;
+  border-color: rgba(255,232,214,.18);
+  background: rgba(13,10,20,.48);
+}
+#home-screen.home-screen {
+  width: min(1120px,100%);
+  max-width: 1120px;
+  padding: 22px clamp(20px,3.5vw,42px) 26px;
+  text-align: left;
+}
+.arcade-topbar {
+  display:flex; align-items:center; justify-content:space-between; gap:18px;
+  padding-bottom:17px; border-bottom:1px solid rgba(255,232,214,.13);
+}
+.brand-lockup {
+  display:flex; align-items:center; gap:11px; color:var(--text);
+  font-family:var(--font-display); font-size:15px; font-weight:800;
+  letter-spacing:.045em; text-decoration:none;
+}
+.brand-lockup b { color:#ff9aaf; }
+.brand-mark { display:flex; align-items:flex-end; gap:2px; height:19px; }
+.brand-mark i { display:block; width:5px; border-radius:5px 5px 2px 2px; }
+.brand-mark i:nth-child(1) {height:9px;background:#ff6b91}
+.brand-mark i:nth-child(2) {height:14px;background:#ffb65c}
+.brand-mark i:nth-child(3) {height:18px;background:#ffe071}
+.brand-mark i:nth-child(4) {height:16px;background:#83e3a7}
+.brand-mark i:nth-child(5) {height:12px;background:#55dce4}
+.brand-mark i:nth-child(6) {height:8px;background:#a78bfa}
+.topbar-actions {display:flex;align-items:center;gap:6px}
+.topbar-actions button {min-width:0;min-height:36px;margin:0;padding:8px 12px;font-size:10px}
+.topbar-actions .help-button {width:36px;min-width:36px;height:36px;min-height:36px;border-radius:50%;font-size:17px}
+.home-layout {
+  display:grid; grid-template-columns:minmax(0,1.25fr) minmax(290px,.75fr);
+  align-items:center; gap:clamp(24px,4vw,52px); padding:34px 0 8px;
+}
+.home-main {min-width:0}
+.home-copy {position:relative;padding-left:4px}
+.arcade-kicker,.section-kicker {
+  display:flex;align-items:center;gap:9px;margin:0 0 13px;
+  color:#f6c2d0;font-size:10px;font-weight:800;letter-spacing:.19em;
+}
+.live-dot {width:7px;height:7px;border-radius:50%;background:#83e3a7;box-shadow:0 0 0 4px rgba(131,227,167,.12)}
+.home-hero {display:none}
+#home-screen .rainbow-title {
+  display:block;margin:0;color:transparent;
+  background:linear-gradient(100deg,#ff799c 0%,#ffbd69 22%,#ffe17a 39%,#8de5a7 57%,#5ddde5 76%,#b39aff 100%);
+  background-clip:text;-webkit-background-clip:text;background-size:100% 100%;
+  font-family:var(--font-display);font-size:clamp(54px,7.2vw,88px);
+  font-weight:700;letter-spacing:-.085em;line-height:.88;
+  filter:none;animation:none;
+}
+#home-screen .rainbow-title span {padding-left:.16em}
+.home-tagline {margin:18px 0 10px;color:#d7cbd8;font-size:14px;font-weight:500;letter-spacing:0}
+#menu-welcome {min-height:22px;margin:0;color:#8de5c0;font-size:13px}
+.cabinet-preview {
+  position:relative;margin:24px 0 25px;padding:13px 16px 11px;
+  border:1px solid rgba(255,232,214,.2);border-radius:13px;
+  background:#100d19;box-shadow:inset 0 0 0 4px rgba(255,255,255,.018),0 10px 25px rgba(0,0,0,.2);
+  transform:rotate(-.35deg);
+}
+.cabinet-topline {display:flex;justify-content:space-between;color:#857b91;font-size:8px;font-weight:800;letter-spacing:.15em}
+#home-screen .menu-rally {
+  width:100%;height:clamp(100px,13vw,138px);margin:8px auto 0;
+  border:0;border-radius:4px;background:#171323;box-shadow:none;
+}
+#home-screen .menu-rally::before {inset:0;border:1px solid rgba(255,255,255,.07);border-radius:4px}
+.cabinet-centerline {position:absolute;top:0;bottom:0;left:50%;border-left:2px dashed rgba(255,255,255,.16)}
+#home-screen .menu-rally .mini-paddle {width:9px;height:45px;margin-top:-22px;border-radius:3px;box-shadow:none}
+#home-screen .menu-rally .mini-paddle.left {background:#55dce4;box-shadow:2px 0 0 #267e91}
+#home-screen .menu-rally .mini-paddle.right {background:#ff6ba6;box-shadow:-2px 0 0 #a73f70}
+#home-screen .menu-rally .mini-ball {width:11px;height:11px;margin-top:-5px;background:#fff1ce;box-shadow:0 0 0 2px rgba(255,241,206,.12);animation-duration:2.4s}
+.cabinet-rainbow {display:flex;gap:3px;height:4px;margin-top:11px}
+.cabinet-rainbow i {flex:1;border-radius:3px}
+.cabinet-rainbow i:nth-child(1){background:#ff6b91}.cabinet-rainbow i:nth-child(2){background:#ffb65c}
+.cabinet-rainbow i:nth-child(3){background:#ffe071}.cabinet-rainbow i:nth-child(4){background:#83e3a7}
+.cabinet-rainbow i:nth-child(5){background:#55dce4}.cabinet-rainbow i:nth-child(6){background:#7794ff}
+.cabinet-rainbow i:nth-child(7){background:#b18cff}
+.cabinet-caption {display:block;margin-top:7px;color:#8d8198;font-size:8px;font-weight:800;letter-spacing:.16em;text-align:right}
+.home-play-area {padding:0 4px}
+.section-kicker {margin-bottom:8px;color:#b7a8bd;font-size:9px}
+.home-play-actions {justify-content:flex-start;gap:10px;margin:0}
+.home-play-actions button {
+  width:min(215px,48%);min-height:66px;align-items:flex-start;justify-content:center;
+  padding:12px 16px;border-radius:9px;text-align:left;
+}
+.home-play-actions button.green {background:#83e3a7;color:#173326}
+.home-play-actions button.cyan {background:#55dce4;color:#123239}
+.button-main {font-size:16px;letter-spacing:.01em}
+.button-sub {font-size:8px;letter-spacing:.1em}
+.home-side {display:flex;flex-direction:column;gap:15px}
+#home-screen .online-panel {
+  width:100%;margin:0;padding:22px 20px 20px;
+  border:1px solid rgba(255,232,214,.16);border-radius:13px;
+  background:#211b2c;box-shadow:0 10px 24px rgba(0,0,0,.14);text-align:left;
+}
+#home-screen .panel-heading {align-items:flex-start;margin-bottom:8px}
+#home-screen .panel-heading h2 {font-size:25px;letter-spacing:-.045em}
+#home-screen .panel-heading .eyebrow {color:#ff9db7}
+#home-screen .online-indicator {border-color:rgba(131,227,167,.2);color:#9cebb8;background:rgba(131,227,167,.07)}
+.online-description {margin:0 0 17px;color:#b8aebe;font-size:12px;line-height:1.55}
+#home-screen .field-label {margin:12px 0 5px;color:#a99db0}
+#home-screen .online-panel input {width:100%;min-height:43px;margin:0 0 8px;padding:11px 13px}
+#home-screen .online-panel .menu-buttons {display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:8px}
+#home-screen .online-panel .menu-buttons button {width:100%;min-width:0;min-height:43px;margin:0;padding:9px 7px;font-size:10px}
+.arcade-note {display:flex;align-items:center;gap:13px;padding:12px 15px;border:1px dashed rgba(255,232,214,.2);border-radius:10px;background:rgba(255,255,255,.025)}
+.note-star {color:#ffd166;font-size:27px;line-height:1}
+.arcade-note strong {color:#f1e4ec;font-size:9px;letter-spacing:.13em}
+.arcade-note p {margin:3px 0 0;color:#aa9eb2;font-size:11px}
+#home-screen #home-message {text-align:center}
+.help-button {position:static}
+.help-overlay .help-button {position:absolute}
+@media(max-width:760px) {
+  #home-screen.home-screen {padding:16px 18px 22px}
+  .home-layout {grid-template-columns:1fr;gap:24px;padding-top:26px}
+  .home-main {max-width:620px;width:100%;margin:0 auto}
+  .home-side {width:min(620px,100%);margin:0 auto}
+  #home-screen .rainbow-title {font-size:clamp(54px,11vw,78px)}
+}
+@media(max-width:560px) {
+  .arcade-topbar {align-items:flex-start}
+  .brand-lockup {font-size:12px}
+  .topbar-actions {gap:4px;flex-wrap:wrap;justify-content:flex-end}
+  .topbar-actions button {padding:7px 8px;font-size:9px}
+  .topbar-actions #leaderboard-button {display:none}
+  #home-screen .rainbow-title {font-size:clamp(47px,13vw,66px)}
+  .home-tagline {font-size:12px}
+  .home-play-actions {flex-direction:row}
+  .home-play-actions button {width:calc(50% - 5px);min-width:0;padding:10px 9px}
+  .button-main {font-size:13px}
+  .button-sub {font-size:7px}
+  #home-screen .online-panel {padding:17px 14px}
+}
