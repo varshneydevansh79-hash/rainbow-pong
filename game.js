@@ -2023,6 +2023,32 @@
   }
 
 
+  function bossPointInPolygon(x,y,points){
+    let inside=false;
+    for(let i=0,j=points.length-1;i<points.length;j=i++){
+      const a=points[i],b=points[j];
+      if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))inside=!inside;
+    }
+    return inside;
+  }
+  function getBossHitRegion(x,y,boss){
+    const lx=x-boss.x,ly=y-boss.y;
+    // Four visible fins: two rear/tail fins and two dorsal fins.
+    const fins=[
+      [[-42,-18],[-72,-55],[-88,-34],[-78,-8],[-54,1]],
+      [[-54,1],[-82,29],[-62,46],[-34,34],[-30,17]],
+      [[-30,-28],[-45,-65],[-25,-58],[-8,-29]],
+      [[-8,-29],[4,-61],[16,-55],[23,-47],[10,-25]]
+    ];
+    if(fins.some(poly=>bossPointInPolygon(lx,ly,poly)))return 'FIN';
+    // Head includes the eye and the entire upper/lower mouth and jaw.
+    if(bossPointInPolygon(lx,ly,[[25,-20],[50,-39],[74,-28],[79,-10],[83,9],[66,24],[44,31],[25,14]]))return 'HEAD';
+    // Remaining central creature silhouette is the body.
+    const body=((lx+5)/59)**2+((ly+0)/47)**2;
+    if(body<=1)return 'BODY';
+    return null;
+  }
+
   function updateBalls() {
     const g = app.game;
     if (g.mode === 'CIRCULAR MODE') { updateCircularBalls(); return; }
@@ -2037,9 +2063,11 @@
       b.x += b.vx;
       b.y += b.vy;
       if(g.mode==='BOSS BATTLE'&&!g.bossDefeated&&g.boss){
-        const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2,dx=(cx-g.boss.x)/52,dy=(cy-g.boss.y)/43,inside=dx*dx+dy*dy<=1;
-        if(inside&&!b.bossInside){
-          g.boss.hp=Math.max(0,g.boss.hp-Math.floor(rand(5,8)));b.bossInside=true;
+        const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2;
+        const region=getBossHitRegion(cx,cy,g.boss);
+        if(region&&!b.bossInside){
+          const damage=region==='FIN' ? 3 : region==='HEAD' ? 8 : 5;
+          g.boss.hp=Math.max(0,g.boss.hp-damage);b.bossInside=true;
           if(g.boss.hp<=0){
             g.boss.hp=0;g.bossDefeated=true;
             const colors=['#ff4d9d','#ff9d35','#ffe84d','#39ff88','#28dfff','#8b6cff','#e879ff'];
@@ -2048,8 +2076,7 @@
             setText(ui.hint,'Boss defeated! The rest of this round is normal Pong.');
             setText(ui.modeLabel,'BOSS DEFEATED');
           }
-        }
-        else if(!inside)b.bossInside=false;
+        }else if(!region)b.bossInside=false;
       }
 
       if (b.y <= 0) {
