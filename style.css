@@ -1372,3 +1372,15 @@ input {
     animation: none !important;
   }
 }
+
+
+/* Keep the preview objects geometrically centered while animating. */
+#home-screen .menu-rally .mini-paddle { margin-top: 0; }
+#home-screen .menu-rally .mini-ball { margin-top: 0; }
+@keyframes cabinet-ball-rally {
+  0%, 3% { left: calc(7% + 9px); transform: translateY(-50%) scale(1); }
+  8% { left: calc(7% + 9px); transform: translateY(-50%) scale(1.28); }
+  48%, 52% { left: calc(93% - 9px - 11px); transform: translateY(calc(-50% - 9px)) scale(1); }
+  57% { left: calc(93% - 9px - 11px); transform: translateY(calc(-50% - 9px)) scale(1.28); }
+  97%, 100% { left: calc(7% + 9px); transform: translateY(-50%) scale(1); }
+}
