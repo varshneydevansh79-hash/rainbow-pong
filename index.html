@@ -3,63 +3,96 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Rainbow Pong</title>
+  <meta name="theme-color" content="#090d1a">
+  <meta name="description" content="Rainbow Pong — a neon arcade game. Challenge a friend or take on the computer.">
+  <title>Rainbow Pong — Neon Arcade</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <main id="app">
   <section id="auth-screen" class="screen auth-screen">
-    <h1 class="rainbow-title">RAINBOW PONG</h1>
-    <p class="subtitle">LOG IN / CREATE ACCOUNT</p>
-    <input id="auth-username" maxlength="20" placeholder="Username" autocomplete="username">
-    <input id="auth-password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password">
-    <p id="auth-message" class="message"></p>
-    <div class="menu-buttons">
+    <div class="screen-intro">
+      <p class="eyebrow">PLAYER ACCESS</p>
+      <h1 class="rainbow-title">RAINBOW PONG</h1>
+      <p class="subtitle">YOUR ARCADE. YOUR ACCOUNT.</p>
+    </div>
+    <div class="form-stack">
+      <label class="field-label" for="auth-username">USERNAME</label>
+      <input id="auth-username" maxlength="20" placeholder="Enter your username" autocomplete="username">
+      <label class="field-label" for="auth-password">PASSWORD</label>
+      <input id="auth-password" type="password" placeholder="Password (8+ characters)" autocomplete="current-password">
+    </div>
+    <p id="auth-message" class="message" role="status" aria-live="polite"></p>
+    <div class="menu-buttons auth-actions">
       <button id="login-button" class="green">LOG IN</button>
-      <button id="signup-button" class="cyan">SIGN UP</button>
+      <button id="signup-button" class="cyan">CREATE ACCOUNT</button>
     </div>
     <p class="small-note">Your account works across devices. Keep your password safe.</p>
   </section>
 
   <section id="account-screen" class="screen hidden">
-    <h1>YOUR PLAYER ACCOUNT</h1>
-    <p id="welcome-message" class="welcome"></p>
-    <p id="account-message" class="message"></p>
+    <div class="screen-intro">
+      <p class="eyebrow">PLAYER PROFILE</p>
+      <h1>YOUR ACCOUNT</h1>
+      <p id="welcome-message" class="welcome"></p>
+    </div>
+    <p id="account-message" class="message" role="status" aria-live="polite"></p>
+    <div class="progress-heading"><span>LEVEL PROGRESS</span><span class="progress-caption">KEEP PLAYING TO EARN XP</span></div>
     <div id="account-level-bar" class="level-progress" role="progressbar" aria-label="Level progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
       <div id="account-level-fill" class="level-progress-fill"></div>
       <span id="account-level" class="level-progress-label">LEVEL 1</span>
     </div>
-    <button id="continue-button" class="green">CONTINUE TO GAME</button>
-    <button id="logout-button" class="pink">LOG OUT</button>
+    <div class="account-actions">
+      <button id="continue-button" class="green">CONTINUE TO GAME</button>
+      <button id="logout-button" class="pink">LOG OUT</button>
+    </div>
   </section>
 
   <section id="home-screen" class="screen hidden">
-    <h1 class="rainbow-title">RAINBOW PONG</h1>
-    <div class="menu-rally">
-      <div class="mini-paddle left"></div>
-      <div class="mini-ball"></div>
-      <div class="mini-paddle right"></div>
-    </div>
-    <p id="menu-welcome" class="welcome"></p>
-    <div class="menu-buttons">
-      <button id="one-player-button" class="green">1 PLAYER (VS COMPUTER)</button>
-      <button id="two-player-button" class="cyan">2 PLAYERS (LOCAL)</button>
-    </div>
-    <div class="online-panel">
-      <p>PLAY ONLINE</p>
-      <input id="nickname" maxlength="20" placeholder="Your account username" readonly>
-      <input id="join-code-input" maxlength="5" placeholder="Enter room code (to join)">
-      <div class="menu-buttons">
-        <button id="host-button">HOST PARTY</button>
-        <button id="join-button">JOIN PARTY</button>
+    <button id="help-button" class="help-button" aria-label="Help and instructions">?</button>
+    <div class="home-hero">
+      <p class="eyebrow">THE ARCADE IS OPEN</p>
+      <h1 class="rainbow-title">RAINBOW PONG</h1>
+      <p class="home-tagline">ONE ARENA. ENDLESS WAYS TO PLAY.</p>
+      <div class="menu-rally" aria-hidden="true">
+        <div class="mini-paddle left"></div>
+        <div class="mini-ball"></div>
+        <div class="mini-paddle right"></div>
+      </div>
+      <p id="menu-welcome" class="welcome"></p>
+      <div class="menu-buttons home-play-actions">
+        <button id="one-player-button" class="green"><span class="button-main">1 PLAYER</span><span class="button-sub">VS COMPUTER</span></button>
+        <button id="two-player-button" class="cyan"><span class="button-main">2 PLAYERS</span><span class="button-sub">LOCAL MATCH</span></button>
       </div>
     </div>
-    <button id="account-button" class="account-button">ACCOUNT</button>
-    <button id="leaderboard-button" class="cyan">GLOBAL LEADERBOARD</button>
-    <button id="help-button" class="help-button" aria-label="Help and instructions">?</button>
+
+    <section class="online-panel" aria-labelledby="online-heading">
+      <div class="panel-heading">
+        <div>
+          <p class="eyebrow">PLAY WITH A FRIEND</p>
+          <h2 id="online-heading">ONLINE PARTY</h2>
+        </div>
+        <span class="online-indicator">ONLINE</span>
+      </div>
+      <input id="nickname" maxlength="20" placeholder="Your account username" readonly aria-label="Your account username">
+      <input id="join-code-input" maxlength="5" placeholder="Enter a room code to join" aria-label="Room code">
+      <div class="menu-buttons">
+        <button id="host-button" class="cyan">HOST PARTY</button>
+        <button id="join-button" class="account-button">JOIN PARTY</button>
+      </div>
+    </section>
+
+    <div class="home-utility-actions">
+      <button id="account-button" class="account-button">ACCOUNT</button>
+      <button id="leaderboard-button" class="account-button">GLOBAL LEADERBOARD</button>
+    </div>
+
     <div id="help-panel" class="help-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
       <div class="help-card">
         <button id="help-close-button" class="help-close" aria-label="Close help">×</button>
+        <p class="eyebrow">QUICK GUIDE</p>
         <h2 id="help-title">HOW TO PLAY</h2>
         <div class="help-section">
           <h3>GAMEPLAY</h3>
@@ -88,32 +121,44 @@
         </div>
       </div>
     </div>
-    <p id="home-message" class="message"></p>
+    <p id="home-message" class="message" role="status" aria-live="polite"></p>
   </section>
 
   <section id="lobby-screen" class="screen hidden">
-    <h1>PARTY LOBBY</h1>
-    <p>ROOM CODE</p>
+    <div class="screen-intro">
+      <p class="eyebrow">MULTIPLAYER</p>
+      <h1>PARTY LOBBY</h1>
+      <p class="screen-description">Share your room code and get ready to play.</p>
+    </div>
+    <p class="field-label">ROOM CODE</p>
     <div id="room-code">-----</div>
     <ul id="player-list"></ul>
-    <p id="lobby-message" class="message"></p>
-    <button id="ready-button" class="cyan" disabled>READY UP</button>
-    <button id="start-button" disabled>WAITING FOR BOTH PLAYERS</button>
-    <button id="leave-button" class="pink">LEAVE PARTY</button>
+    <p id="lobby-message" class="message" role="status" aria-live="polite"></p>
+    <div class="lobby-actions">
+      <button id="ready-button" class="cyan" disabled>READY UP</button>
+      <button id="start-button" class="green" disabled>WAITING FOR BOTH PLAYERS</button>
+      <button id="leave-button" class="pink">LEAVE PARTY</button>
+    </div>
   </section>
 
   <section id="leaderboard-screen" class="screen hidden">
-    <h1>GLOBAL LEVELS LEADERBOARD</h1>
-    <p class="small-note">The 10 highest-level players worldwide.</p>
+    <div class="screen-intro">
+      <p class="eyebrow">THE GLOBAL ARCADE</p>
+      <h1>LEVELS LEADERBOARD</h1>
+      <p class="screen-description">The 10 highest-level players worldwide.</p>
+    </div>
     <ol id="leaderboard-list" class="leaderboard-list"><li>Loading leaderboard…</li></ol>
     <p id="leaderboard-self" class="welcome"></p>
-    <p id="leaderboard-message" class="message"></p>
-    <button id="leaderboard-back-button" class="cyan">BACK</button>
+    <p id="leaderboard-message" class="message" role="status" aria-live="polite"></p>
+    <button id="leaderboard-back-button" class="account-button">BACK TO MENU</button>
   </section>
 
   <section id="difficulty-screen" class="screen hidden">
-    <h1>CHOOSE BOT DIFFICULTY</h1>
-    <p class="welcome">Select how challenging the computer opponent should be.</p>
+    <div class="screen-intro">
+      <p class="eyebrow">SINGLE PLAYER</p>
+      <h1>CHOOSE YOUR OPPONENT</h1>
+      <p class="screen-description">Select how challenging the computer opponent should be.</p>
+    </div>
     <div class="difficulty-options">
       <button class="difficulty-button beginner" data-difficulty="BEGINNER">BEGINNER<span>Relaxed pace · slower reactions</span></button>
       <button class="difficulty-button novice" data-difficulty="NOVICE">NOVICE<span>Learning opponent · occasional mistakes</span></button>
@@ -121,17 +166,22 @@
       <button class="difficulty-button advanced" data-difficulty="ADVANCED">ADVANCED<span>Quick reactions · predicts rebounds</span></button>
       <button class="difficulty-button elite" data-difficulty="ELITE">ELITE<span>Fast, accurate, and highly anticipatory</span></button>
     </div>
-    <button id="difficulty-back-button" class="cyan">BACK</button>
+    <button id="difficulty-back-button" class="account-button">BACK</button>
   </section>
 
   <section id="style-screen" class="screen hidden">
-    <h1>CHOOSE YOUR GAME STYLE</h1>
-    <p id="player-count-label" class="welcome"></p>
-    <button id="normal-button" class="green">NORMAL MODE</button>
-    <button id="chaos-button" class="pink">CHAOS MODE</button>
-    <button id="gun-mode-button" class="green">GUN MODE</button>
-    <button id="boss-battle-button" class="pink">BOSS BATTLE</button>
-    <button id="back-button" class="cyan">BACK</button>
+    <div class="screen-intro">
+      <p class="eyebrow">NEXT UP</p>
+      <h1>CHOOSE YOUR GAME STYLE</h1>
+      <p id="player-count-label" class="screen-description"></p>
+    </div>
+    <div class="style-options">
+      <button id="normal-button" class="style-option normal-option"><span class="mode-icon" aria-hidden="true">01</span><span class="mode-copy"><span class="mode-title">NORMAL MODE</span><span class="mode-description">Classic Pong. Pure paddle-versus-paddle.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
+      <button id="chaos-button" class="style-option chaos-option"><span class="mode-icon" aria-hidden="true">∞</span><span class="mode-copy"><span class="mode-title">CHAOS MODE</span><span class="mode-description">A shuffled run through unpredictable twists.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
+      <button id="gun-mode-button" class="style-option special-option"><span class="mode-icon" aria-hidden="true">03</span><span class="mode-copy"><span class="mode-title">GUN MODE</span><span class="mode-description">A special arcade ruleset with extra hazards.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
+      <button id="boss-battle-button" class="style-option boss-option"><span class="mode-icon" aria-hidden="true">04</span><span class="mode-copy"><span class="mode-title">BOSS BATTLE</span><span class="mode-description">Take on the arena boss.</span></span><span class="mode-arrow" aria-hidden="true">↗</span></button>
+    </div>
+    <button id="back-button" class="account-button">BACK</button>
   </section>
 
   <section id="game-screen" class="screen game-screen hidden">
@@ -142,15 +192,18 @@
       <span id="player2-name">PLAYER 2</span>
     </header>
     <div id="mode-label">MODE: NORMAL</div>
-    <canvas id="game-canvas" width="800" height="500"></canvas>
+    <div class="arena-frame">
+      <canvas id="game-canvas" width="800" height="500"></canvas>
+    </div>
     <p id="game-hint"></p>
     <div class="game-controls">
-      <button id="pause-button" class="cyan">|| PAUSE</button>
-      <button id="menu-button" class="pink">MAIN MENU</button>
+      <button id="pause-button" class="cyan">Ⅱ PAUSE</button>
+      <button id="menu-button" class="account-button">MAIN MENU</button>
     </div>
     <div id="pause-panel" class="pause-panel hidden">
+      <p class="eyebrow">TAKE A BREATHER</p>
       <h2>GAME PAUSED</h2>
-      <p>Press P or click Resume to continue</p>
+      <p>Press P or click Resume to continue.</p>
       <button id="resume-button" class="green">RESUME</button>
       <button id="restart-button" class="cyan">RESTART MATCH</button>
       <button id="pause-menu-button" class="pink">MAIN MENU</button>
@@ -159,11 +212,14 @@
 
   <section id="gameover-screen" class="screen gameover-screen hidden">
     <div id="end-particles" class="end-particles" aria-hidden="true"></div>
+    <p class="eyebrow">MATCH COMPLETE</p>
     <h1 id="gameover-title">GAME OVER</h1>
     <p id="gameover-subtitle" class="gameover-subtitle"></p>
     <p id="final-score"></p>
-    <button id="play-again-button" class="green">PLAY AGAIN</button>
-    <button id="gameover-menu-button" class="pink">MAIN MENU</button>
+    <div class="result-actions">
+      <button id="play-again-button" class="green">PLAY AGAIN</button>
+      <button id="gameover-menu-button" class="account-button">MAIN MENU</button>
+    </div>
   </section>
 </main>
 
