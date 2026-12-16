@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 const html = readFileSync('index.html', 'utf8');
 const js = readFileSync('game.js', 'utf8');
+const css = readFileSync('style.css', 'utf8');
 
 const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map((m) => m[1]);
 assert.equal(new Set(ids).size, ids.length, 'HTML contains duplicate IDs');
@@ -32,8 +33,8 @@ assert.match(js, /clickedRight.*app\.playerCount === 2/, 'Local two-player canva
 assert.match(js, /if \(app\.game\?\.style === 'SANDBOX'\) return null/, 'Sandbox match settlement must never award or deduct XP');
 assert.match(js, /const sandbox = app\.game\.style === 'SANDBOX';[\s\S]*?if \(!sandbox\) \{[\s\S]*?rainbow_pong_settle_pvp/, 'Sandbox disconnect forfeits must not settle XP');
 assert.match(js, /if \(app\.game\.style !== 'SANDBOX'\) refreshProgress\(\)/, 'Sandbox match completion must not trigger progression refresh');
-assert.match(js, /font: 800 clamp\(10px, 1\.1vw, 14px\) \/ 1\.25 var\(--font-display\)/, 'Sandbox target buttons must use responsive text sizing');
-assert.match(js, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandbox target labels must wrap instead of overlapping');
+assert.match(css, /font: 800 clamp\(10px, 1\.1vw, 14px\) \/ 1\.25 var\(--font-display\)/, 'Sandbox target buttons must use responsive text sizing');
+assert.match(css, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandbox target labels must wrap instead of overlapping');
 
 
 
