@@ -639,7 +639,7 @@
       if (app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && payload?.playerId !== app.user?.id) resolveSandboxChoice(payload?.mode, payload?.settings || {});
     });
     channel.on('broadcast', { event: 'sandbox-choice-resolved' }, ({ payload }) => {
-      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
+      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.sandboxSettings = payload.sandboxSettings || app.game.sandboxSettings || {}; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
     });
     channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&modeActive(app.game, 'GUN MODE'))gunShoot('RIGHT'); });
 
@@ -2174,9 +2174,10 @@
     g.activeModes.push(selected); g.recentModes.push(selected);
     if (selected === 'SPEED BALL') g.sandboxSettings['SPEED BALL'] = { zoneCount: settings.zoneCount === 1 ? 1 : 2 };
     if (selected === 'BIG BALLS') g.sandboxSettings['BIG BALLS'] = { ballSize: clamp(Number(settings.ballSize || PH), 30, 110) };
-    g.sandboxChoicePending = false; g.sandboxChoiceOptions = []; g.sandboxChoiceExpiresAt = 0; g.paused = false;
+    g.sandboxChoicePending = false; g.sandboxChoiceOptions = []; g.sandboxChoiceExpiresAt = 0; g.paused = false; g.sandboxPendingMode = null; g.sandboxPendingSettings = {};
+    byId('sandbox-choice-settings')?.classList.add('hidden');
     byId('sandbox-choice-overlay')?.classList.add('hidden');
-    if (app.room && app.isHost) app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-resolved', payload: { mode: selected, activeModes: [...g.activeModes] } });
+    if (app.room && app.isHost) app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-resolved', payload: { mode: selected, activeModes: [...g.activeModes], sandboxSettings: { ...g.sandboxSettings } } });
     setupRound(g.pendingServeDirection || 1);
   }
 
@@ -2184,7 +2185,8 @@
     const g = app.game; if (!g || g.style !== 'SANDBOX') return;
     const remaining = sandboxRemainingModes(); if (!remaining.length) { setupRound(direction); return; }
     const scorer = direction === 1 ? 'RIGHT' : 'LEFT';
-    g.pendingServeDirection = direction; g.sandboxChoiceSide = scorer; g.sandboxChoicePending = true; g.paused = true;
+    g.pendingServeDirection = direction; g.sandboxChoiceSide = scorer; g.sandboxChoicePending = true; g.paused = true; g.sandboxPendingMode = null; g.sandboxPendingSettings = {};
+    byId('sandbox-choice-settings')?.classList.add('hidden');
     if (app.playerCount === 1 && scorer === 'RIGHT') { resolveSandboxChoice(choice(remaining)); return; }
     g.sandboxChoiceOptions = shuffle(remaining).slice(0, 4); g.sandboxChoiceExpiresAt = Date.now() + 5000;
     renderSandboxChoice();
@@ -3374,8 +3376,8 @@
   byId('sandbox-choice-options')?.addEventListener('click', event => {
     const button = event.target.closest('button[data-mode]'); if (!button || !app.game?.sandboxChoicePending) return;
     const mode = button.dataset.mode;
-    if (app.room && !app.isHost && app.game.sandboxChoiceSide === 'RIGHT') { app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-select', payload: { playerId: app.user?.id, mode, settings: app.game.sandboxPendingSettings || {} } }); byId('sandbox-choice-options').replaceChildren(); byId('sandbox-choice-message').textContent = 'Choice submitted. Waiting for the next round…'; }
-    else resolveSandboxChoice(mode);
+    if (mode === 'SPEED BALL' || mode === 'BIG BALLS') showSandboxModeSettings(mode);
+    else submitSandboxModeChoice(mode, {});
   });
   ui.sandboxBtn?.addEventListener('click', () => { show(ui.sandboxTarget); });
   ui.sandboxTargetBackBtn?.addEventListener('click', () => show(ui.style));
