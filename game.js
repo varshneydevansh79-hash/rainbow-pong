@@ -1430,14 +1430,14 @@
         x: W / 2 - g.ballSize / 2 + (i ? 16 : -16),
         y: H / 2 - g.ballSize / 2 + (i ? 35 : -35),
         vx: dir * speed * Math.cos(angle), vy: speed * Math.sin(angle),
-        speed, lastHitter: null, boostInside: [], extra: true, alpha: 1
+        speed, lastHitter: null, boostInside: [], extra: true, alpha: 1, dodgeball: true
       });
     });
   }
 
   function fadeExtraDodgeballs() {
     const g = app.game;
-    const extras = g.balls.filter(ball => ball.extra && !ball.fadeOut);
+    const extras = g.balls.filter(ball => ball.extra && !ball.fadeOut && (g.style !== 'SANDBOX' || ball.dodgeball));
     if (!extras.length) return;
     extras.forEach(ball => { ball.fadeOut = true; });
     g.nextDodgeSpawnFrame = g.modeElapsedFrames + 30 * FPS;
