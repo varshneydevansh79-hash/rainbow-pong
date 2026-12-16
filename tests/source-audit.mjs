@@ -39,15 +39,16 @@ assert.match(css, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandb
 
 
 
-assert.match(js, /const SANDBOX_MODES = MODES\\.filter\\(mode => !\\['AIR HOCKEY', 'CIRCULAR MODE'\\]/, 'Sandbox pool excludes incompatible arena modes');
-assert.match(js, /function beginSandboxChoice\\(direction\\)/, 'Sandbox opens a mode choice after each point');
-assert.match(js, /shuffle\\(remaining\\)\\.slice\\(0, 4\\)/, 'Human scorer receives four random unused modes');
-assert.match(js, /app\\.playerCount === 1 && scorer === 'RIGHT'\\) \\{ resolveSandboxChoice\\(choice\\(remaining\\)\\)/, 'Bot scoring selects a mode automatically');
-assert.match(js, /}, 5000\\)/, 'Sandbox selection falls back after five seconds');
-assert.match(js, /event: 'sandbox-choice-offer'/, 'Online opponent receives a selection notice');
-assert.match(js, /event: 'sandbox-choice-select'/, 'Online guest can submit a selected mode');
-assert.match(js, /function modeActive\\(g, mode\\)/, 'Sandbox supports cumulative active modes');
-assert.match(html, /id="sandbox-choice-overlay"/, 'Sandbox choice overlay exists');
-assert.match(css, /\\.sandbox-choice-overlay\\s*\\{[\\s\\S]*?position:\\s*absolute/, 'Sandbox choice overlay covers the arena');
+assert.ok(js.includes("const SANDBOX_MODES = MODES.filter(mode => !['AIR HOCKEY', 'CIRCULAR MODE'].includes(mode))"), 'Sandbox excludes Air Hockey and Circular Mode');
+assert.ok(js.includes("function beginSandboxChoice(direction)"), 'Sandbox opens a choice after each point');
+assert.ok(js.includes("shuffle(remaining).slice(0, 4)"), 'Human scorer receives four random unused modes');
+assert.ok(js.includes("resolveSandboxChoice(choice(remaining))"), 'Bot scoring selects an unused mode automatically');
+assert.ok(js.includes("}, 5000)"), 'Sandbox selection falls back after five seconds');
+assert.ok(js.includes("event: 'sandbox-choice-offer'"), 'Online opponent receives a selection notice');
+assert.ok(js.includes("event: 'sandbox-choice-select'"), 'Online guest can submit a selected mode');
+assert.ok(js.includes("const modeActive = (g, mode)"), 'Sandbox supports cumulative active modes');
+assert.ok(html.includes('id="sandbox-choice-overlay"'), 'Sandbox choice overlay exists');
+assert.ok(css.includes('.sandbox-choice-overlay{position:absolute'), 'Sandbox choice overlay covers the arena');
+assert.ok(js.includes("if (app.game?.style === 'SANDBOX') return null"), 'Sandbox matches never award or deduct XP');
 
 console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, and local two-player Gun Mode controls, Sandbox XP exclusion, and responsive target buttons.');
