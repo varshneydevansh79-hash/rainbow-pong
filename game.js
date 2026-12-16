@@ -1207,7 +1207,7 @@
     g.speedRampMultiplier = 1;
 
     const sandboxBigBallSize = clamp(Number(g.sandboxSettings?.['BIG BALLS']?.ballSize || PH), 30, 110);
-    g.paddleH = modeActive(g, 'BIG BALLS') ? Math.round(PH * BALL / sandboxBigBallSize) : (modeActive(g, 'SHATTER PONG') ? Math.round(H * 0.85) : PH);
+    g.paddleH = modeActive(g, 'BIG BALLS') ? clamp(Math.round(PH * BALL / sandboxBigBallSize), 14, Math.round(H * 0.85)) : (modeActive(g, 'SHATTER PONG') ? Math.round(H * 0.85) : PH);
     g.leftPaddleH = g.rightPaddleH = g.paddleH;
     g.shatterPieces = [];
     g.ballSize = modeActive(g, 'BIG BALLS') ? sandboxBigBallSize : BALL;
