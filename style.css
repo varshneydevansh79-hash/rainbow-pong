@@ -1600,18 +1600,26 @@ input {
 .sandbox-target-options {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-  width: min(760px, 100%);
+  gap: 8px;
+  width: 100%;
+  max-width: 760px;
+  min-width: 0;
+  box-sizing: border-box;
   margin: 28px auto;
 }
 .sandbox-target-button {
+  min-width: 0;
   min-height: 92px;
+  padding: 10px 5px;
+  box-sizing: border-box;
   border: 1px solid rgba(255,232,214,.2);
   border-radius: 13px;
   background: linear-gradient(155deg,#292137,#171323);
   color: #f8eaf4;
-  font: 800 16px var(--font-display);
-  letter-spacing: .04em;
+  font: 800 clamp(10px, 1.1vw, 14px) / 1.25 var(--font-display);
+  letter-spacing: .025em;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
   transition: transform .16s ease,border-color .16s ease,background .16s ease;
 }
