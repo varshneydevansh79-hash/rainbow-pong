@@ -1087,6 +1087,8 @@
   }
 
   function newGame(style) {
+    clearTimeout(app.game?.sandboxChoiceTimer);
+    clearInterval(app.game?.sandboxChoiceInterval);
     app.gameMode = style;
     app.playerCount = app.room ? 2 : (app.localPlayers || 1);
 
@@ -1099,6 +1101,7 @@
       sandboxChoiceSide: null,
       sandboxChoiceExpiresAt: 0,
       sandboxChoiceTimer: null,
+      sandboxChoiceInterval: null,
       mode: style === 'NORMAL' || style === 'SANDBOX' ? 'NORMAL' : 'SPEED BALL',
       recentModes: [],
       chaosModeQueue: style === 'CHAOS' ? shuffle(MODES) : [],
@@ -2103,10 +2106,15 @@
     const overlay = byId('sandbox-choice-overlay');
     const options = byId('sandbox-choice-options');
     const message = byId('sandbox-choice-message');
+    const timerLabel = byId('sandbox-choice-timer');
     if (!overlay || !g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) { overlay?.classList.add('hidden'); return; }
     overlay.classList.remove('hidden');
     const localChooser = !app.room ? (app.playerCount === 1 ? g.sandboxChoiceSide === 'LEFT' : true) : (app.isHost ? g.sandboxChoiceSide === 'LEFT' : g.sandboxChoiceSide === 'RIGHT');
     message.textContent = localChooser ? 'Choose one mode. The other player is waiting.' : 'Your opponent is choosing the next mode…';
+    if (timerLabel) timerLabel.textContent = Math.max(0, Math.ceil((g.sandboxChoiceExpiresAt - Date.now()) / 1000)) + ' seconds to choose';
+    const optionKey = g.sandboxChoiceOptions.join('|');
+    if (options.dataset.optionKey === optionKey) return;
+    options.dataset.optionKey = optionKey;
     options.replaceChildren();
     if (localChooser) g.sandboxChoiceOptions.forEach(mode => {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'sandbox-choice-button'; button.textContent = mode; button.dataset.mode = mode; options.appendChild(button);
@@ -2119,6 +2127,7 @@
     const remaining = sandboxRemainingModes();
     const selected = remaining.includes(mode) ? mode : choice(remaining);
     clearTimeout(g.sandboxChoiceTimer); g.sandboxChoiceTimer = null;
+    clearInterval(g.sandboxChoiceInterval); g.sandboxChoiceInterval = null;
     if (!selected) { g.sandboxChoicePending = false; g.paused = false; setupRound(g.pendingServeDirection || 1); return; }
     g.activeModes.push(selected); g.recentModes.push(selected);
     g.sandboxChoicePending = false; g.sandboxChoiceOptions = []; g.sandboxChoiceExpiresAt = 0; g.paused = false;
