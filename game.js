@@ -334,23 +334,31 @@
     app.game.over = true;
     app.matchStarted = false;
     stopLoop();
-    const { data, error } = await client.rpc('rainbow_pong_settle_pvp', {
-      p_match_id: app.matchId, p_winner_id: app.user.id, p_loser_id: opponentId
-    });
-    if (error) throw error;
-    await refreshProgress();
+    // Sandbox Arena never awards or deducts XP, including disconnect forfeits.
+    const sandbox = app.game.style === 'SANDBOX';
+    let data = null;
+    if (!sandbox) {
+      const result = await client.rpc('rainbow_pong_settle_pvp', {
+        p_match_id: app.matchId, p_winner_id: app.user.id, p_loser_id: opponentId
+      });
+      if (result.error) throw result.error;
+      data = result.data;
+      await refreshProgress();
+    }
     show(ui.over);
     setText(ui.overTitle, 'OPPONENT FORFEITED — YOU WIN!');
     setText(ui.overSubtitle, 'Your opponent did not reconnect within 10 seconds.');
-    setText(ui.overScore, 'XP +' + (data?.xp_change ?? 'updated'));
+    setText(ui.overScore, sandbox ? `Final Score: ${app.game.scoreL} - ${app.game.scoreR}` : 'XP +' + (data?.xp_change ?? 'updated'));
     startEndParticles(true);
     await app.roomChannel?.send({
       type: 'broadcast', event: 'match-over',
-      payload: { scoreL: app.game.scoreL, scoreR: app.game.scoreR, title: 'OPPONENT FORFEITED — YOU WIN!', forfeit: true, winnerId: app.user.id, xpResult: data }
+      payload: { scoreL: app.game.scoreL, scoreR: app.game.scoreR, title: 'OPPONENT FORFEITED — YOU WIN!', forfeit: true, winnerId: app.user.id, xpResult: data, sandbox }
     });
   }
 
   async function settleCompletedMatch(winnerSide) {
+    // Sandbox matches are deliberately progression-neutral: no XP gain or loss.
+    if (app.game?.style === 'SANDBOX') return null;
     if (!app.user || !app.matchId || !client) return null;
     if (app.room) {
       if (!app.isHost) return null;
@@ -663,7 +671,7 @@
         app.game.scoreR = payload.scoreR;
         app.game.over = true;
         app.matchStarted = false;
-        refreshProgress().catch(console.warn);
+        if (app.game.style !== 'SANDBOX') refreshProgress().catch(console.warn);
 
         stopLoop();
         show(ui.over);
@@ -671,7 +679,7 @@
         const targetScore = app.game?.targetScore || WIN;
         const isWin = payload.forfeit ? payload.winnerId === app.user?.id : payload.scoreL >= targetScore;
         if (payload.forfeit) setText(ui.overTitle, isWin ? 'OPPONENT FORFEITED — YOU WIN!' : 'YOU FORFEITED — OPPONENT WINS!');
-        const myXpDelta = payload.xpResult ? (app.user?.id === payload.xpResult.winner_id ? payload.xpResult.winner_delta : payload.xpResult.loser_delta) : undefined;
+        const myXpDelta = app.game.style === 'SANDBOX' ? undefined : (payload.xpResult ? (app.user?.id === payload.xpResult.winner_id ? payload.xpResult.winner_delta : payload.xpResult.loser_delta) : undefined);
         const resultText = payload.forfeit ? (isWin ? 'OPPONENT FORFEITED — YOU WIN!' : 'YOU FORFEITED THE MATCH.') : (isWin ? 'Dominant performance on the left side!' : 'Clutch victory on the right side!');
         setText(ui.overSubtitle, resultText + (myXpDelta !== undefined ? ' · ' + (myXpDelta >= 0 ? '+' : '') + myXpDelta + ' XP' : ''));
         setText(
@@ -2036,11 +2044,13 @@
       startEndParticles(isWin);
 
       const winnerSide = g.scoreL >= (g.targetScore || WIN) ? 'left' : 'right';
-      settleCompletedMatch(winnerSide).then(xpResult => {
-        if (xpResult && xpResult.xp_change !== undefined) {
+      const sandbox = g.style === 'SANDBOX';
+      const settle = sandbox ? Promise.resolve(null) : settleCompletedMatch(winnerSide);
+      settle.then(xpResult => {
+        if (!sandbox && xpResult && xpResult.xp_change !== undefined) {
           setText(ui.overSubtitle, subtitle + ' · ' + (xpResult.xp_change >= 0 ? '+' : '') + xpResult.xp_change + ' XP');
         }
-        if (app.isHost && app.room) app.roomChannel?.send({ type: 'broadcast', event: 'match-over', payload: { scoreL: g.scoreL, scoreR: g.scoreR, title, xpResult } });
+        if (app.isHost && app.room) app.roomChannel?.send({ type: 'broadcast', event: 'match-over', payload: { scoreL: g.scoreL, scoreR: g.scoreR, title, xpResult, sandbox } });
       }).catch(error => {
         console.error('XP settlement failed:', error);
         const detail = error?.message || error?.details || String(error || 'Unknown Supabase error');
