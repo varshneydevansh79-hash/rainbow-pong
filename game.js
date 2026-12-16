@@ -1266,7 +1266,7 @@
       let ox = 0;
       let oy = 0;
 
-      if (modeActive(g, 'DODGEBALL')) {
+      if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball)) {
         dir = i < 2 ? 1 : -1;
         ox = (i % 2 === 0 ? -1 : 1) * 75;
         oy = (i - 1.5) * 42;
@@ -1290,7 +1290,8 @@
         speed: roundBallSpeed,
         lastHitter: null,
         boostInside: [],
-        extra: false
+        extra: false,
+        dodgeball: modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || i === 1 || i === 2)
       });
     }
 
