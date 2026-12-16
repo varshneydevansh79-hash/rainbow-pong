@@ -1380,11 +1380,24 @@
       if(b.x< -25||b.x>W+25||b.y< -30||b.y>H+30)g.bossBullets.splice(i,1);
     }
   }
+  function applyBossDamage(amount) {
+    const g = app.game;
+    if (!g?.boss || g.bossDefeated) return;
+    g.boss.hp = Math.max(0, g.boss.hp - amount);
+    if (g.boss.hp > 0) return;
+    g.boss.hp = 0; g.bossDefeated = true;
+    const colors = ['#ff4d9d','#ff9d35','#ffe84d','#39ff88','#28dfff','#8b6cff','#e879ff'];
+    g.bossDeath = { x:g.boss.x, y:g.boss.y, age:0, particles:Array.from({length:54},(_,i)=>{const a=Math.PI*2*i/54+rand(-.12,.12),speed=rand(1.5,6.2);return{x:g.boss.x+Math.cos(a)*rand(5,28),y:g.boss.y+Math.sin(a)*rand(5,28),vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,size:rand(2,6),age:0,color:colors[i%colors.length]};}) };
+    g.bossBullets = []; g.mode = 'NORMAL';
+    setText(ui.hint, 'Boss defeated! The rest of this round is normal Pong.');
+    setText(ui.modeLabel, 'BOSS DEFEATED');
+  }
+
   function updateGunMode(){
     const g=app.game;for(const k of ['gunCooldownL','gunCooldownR','gunShieldL','gunShieldR','gunBrokenL','gunBrokenR'])if(g[k]>0)g[k]--;for(const side of ['L','R']){const ek='gunHeldExpire'+side,hk='gunHeld'+side,sk='gunHeldShots'+side;if(g[ek]>0&&--g[ek]===0){g[hk]=null;g[sk]=0;}}
     g.gunEffects.forEach(e=>{e.x+=e.vx;e.y+=e.vy;e.age++;});g.gunEffects=g.gunEffects.filter(e=>e.age<42);
     for(const b of g.gunBullets){b.prevX=b.x;b.prevY=b.y;b.x+=b.vx;b.y+=b.vy;if(b.y<=b.r){b.y=b.r;b.vy=Math.abs(b.vy);}if(b.y>=H-b.r){b.y=H-b.r;b.vy=-Math.abs(b.vy);}}
-    for(let i=g.gunBullets.length-1;i>=0;i--){const b=g.gunBullets[i];if(!b)continue;const other=g.gunBullets.find((q,j)=>j!==i&&q&&q.side!==b.side&&Math.hypot(q.x-b.x,q.y-b.y)<b.r+q.r);if(other){const x=(b.x+other.x)/2,y=(b.y+other.y)/2;g.gunEffects.push({x,y,vx:0,vy:0,age:0,side:'BOTH',explosion:true});g.gunBullets=g.gunBullets.filter(q=>q!==b&&q!==other);i=Math.min(i,g.gunBullets.length);continue;}if(b.side==='LEFT'&&b.x>=W-40&&b.y>=g.rightY&&b.y<=g.rightY+g.paddleH){damageGunPaddle('RIGHT');g.gunBullets.splice(i,1);}else if(b.side==='RIGHT'&&b.x<=40&&b.y>=g.leftY&&b.y<=g.leftY+g.paddleH){damageGunPaddle('LEFT');g.gunBullets.splice(i,1);}else if(b.x< -10||b.x>W+10)g.gunBullets.splice(i,1);}
+    for(let i=g.gunBullets.length-1;i>=0;i--){const b=g.gunBullets[i];if(!b)continue;const other=g.gunBullets.find((q,j)=>j!==i&&q&&q.side!==b.side&&Math.hypot(q.x-b.x,q.y-b.y)<b.r+q.r);if(other){const x=(b.x+other.x)/2,y=(b.y+other.y)/2;g.gunEffects.push({x,y,vx:0,vy:0,age:0,side:'BOTH',explosion:true});g.gunBullets=g.gunBullets.filter(q=>q!==b&&q!==other);i=Math.min(i,g.gunBullets.length);continue;}if(modeActive(g,'BOSS BATTLE')&&!g.bossDefeated&&g.boss&&getBossHitRegion(b.x,b.y,g.boss)){applyBossDamage(4);g.gunEffects.push({x:b.x,y:b.y,vx:0,vy:0,age:0,side:b.side});g.gunBullets.splice(i,1);}else if(b.side==='LEFT'&&b.x>=W-40&&b.y>=g.rightY&&b.y<=g.rightY+g.paddleH){damageGunPaddle('RIGHT');g.gunBullets.splice(i,1);}else if(b.side==='RIGHT'&&b.x<=40&&b.y>=g.leftY&&b.y<=g.leftY+g.paddleH){damageGunPaddle('LEFT');g.gunBullets.splice(i,1);}else if(b.x< -10||b.x>W+10)g.gunBullets.splice(i,1);}
     for(const ball of g.balls){
       const cx=ball.x+g.ballSize/2,cy=ball.y+g.ballSize/2;
       const p=g.gunPowerups.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);
