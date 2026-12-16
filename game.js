@@ -2107,7 +2107,7 @@
     const options = byId('sandbox-choice-options');
     const message = byId('sandbox-choice-message');
     const timerLabel = byId('sandbox-choice-timer');
-    if (!overlay || !g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) { overlay?.classList.add('hidden'); return; }
+    if (!overlay || !g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) { overlay?.classList.add('hidden'); if (options) { options.replaceChildren(); options.dataset.optionKey = ''; } return; }
     overlay.classList.remove('hidden');
     const localChooser = !app.room ? (app.playerCount === 1 ? g.sandboxChoiceSide === 'LEFT' : true) : (app.isHost ? g.sandboxChoiceSide === 'LEFT' : g.sandboxChoiceSide === 'RIGHT');
     message.textContent = localChooser ? 'Choose one mode. The other player is waiting.' : 'Your opponent is choosing the next mode…';
@@ -2576,7 +2576,8 @@
       if (modeActive(g, 'MULTI-BALL') && g.modeElapsedFrames >= g.nextMultiSpawnFrame) {
         addTimedMultiBall();
         g.nextMultiSpawnFrame += 15 * FPS;
-      } else if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame) {
+      }
+      if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame) {
         addTimedDodgePair();
         g.nextDodgeSpawnFrame += 15 * FPS;
       }
