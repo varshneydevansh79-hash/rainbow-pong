@@ -32,6 +32,8 @@
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const rand = (a, b) => Math.random() * (b - a) + a;
   const choice = a => a[Math.floor(Math.random() * a.length)];
+  const SANDBOX_MODES = MODES.filter(mode => !['AIR HOCKEY', 'CIRCULAR MODE'].includes(mode));
+  const modeActive = (g, mode) => !!g && (g.style === 'SANDBOX' ? (g.activeModes || []).includes(mode) : g.mode === mode);
 
   function shuffle(items) {
     const shuffled = [...items];
@@ -630,7 +632,16 @@
       }
     });
 
-    channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&app.game?.mode==='GUN MODE')gunShoot('RIGHT'); });
+    channel.on('broadcast', { event: 'sandbox-choice-offer' }, ({ payload }) => {
+      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending) { app.game.sandboxChoiceOptions = (payload?.options || []).filter(mode => SANDBOX_MODES.includes(mode)); app.game.sandboxChoiceSide = 'RIGHT'; app.game.sandboxChoiceExpiresAt = payload?.expiresAt || Date.now() + 5000; renderSandboxChoice(); }
+    });
+    channel.on('broadcast', { event: 'sandbox-choice-select' }, ({ payload }) => {
+      if (app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && payload?.playerId !== app.user?.id) resolveSandboxChoice(payload?.mode, payload?.settings || {});
+    });
+    channel.on('broadcast', { event: 'sandbox-choice-resolved' }, ({ payload }) => {
+      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.sandboxSettings = payload.sandboxSettings || app.game.sandboxSettings || {}; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
+    });
+    channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&modeActive(app.game, 'GUN MODE'))gunShoot('RIGHT'); });
 
     channel.on('broadcast', { event: 'flap' }, ({ payload }) => {
       if (
@@ -1076,6 +1087,8 @@
   }
 
   function newGame(style) {
+    clearTimeout(app.game?.sandboxChoiceTimer);
+    clearInterval(app.game?.sandboxChoiceInterval);
     app.gameMode = style;
     app.playerCount = app.room ? 2 : (app.localPlayers || 1);
 
@@ -1083,6 +1096,14 @@
       style,
       targetScore: style === 'SANDBOX' ? (app.sandboxTargetScore || 7) : WIN,
       activeModes: [],
+      sandboxChoicePending: false,
+      sandboxChoiceOptions: [],
+      sandboxSettings: {},
+      sandboxPendingMode: null,
+      sandboxChoiceSide: null,
+      sandboxChoiceExpiresAt: 0,
+      sandboxChoiceTimer: null,
+      sandboxChoiceInterval: null,
       mode: style === 'NORMAL' || style === 'SANDBOX' ? 'NORMAL' : 'SPEED BALL',
       recentModes: [],
       chaosModeQueue: style === 'CHAOS' ? shuffle(MODES) : [],
@@ -1162,17 +1183,18 @@
 
     if (g.style === 'NORMAL') {
       g.mode = 'NORMAL';
-    } else {
-      // Chaos Mode uses one shuffled deck per match: every mode appears once.
-      // Gun Mode and Boss Battle are included in this deck, never standalone.
-      // With first-to-7 scoring, a match can contain at most 13 rounds.
+    } else if (g.style === 'CHAOS') {
+      // Chaos uses a shuffled one-use deck for the entire match.
       g.mode = g.chaosModeQueue.length ? g.chaosModeQueue.shift() : 'NORMAL';
-      if (g.mode !== 'NORMAL') g.recentModes.push(g.mode);
+      if (!modeActive(g, 'NORMAL')) g.recentModes.push(g.mode);
+    } else {
+      // Sandbox keeps every selected mode active for all later rounds.
+      g.mode = g.activeModes.length ? g.activeModes[g.activeModes.length - 1] : 'NORMAL';
     }
 
     // Gradually raise pace as the match progresses. Speed Ball has its own
     // boost-zone mechanic, so it keeps its original starting speed.
-    const paceMultiplier = g.mode === 'SPEED BALL'
+    const paceMultiplier = modeActive(g, 'SPEED BALL')
       ? 1
       : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
     const roundBallSpeed = BASE_SPEED * paceMultiplier;
@@ -1184,11 +1206,12 @@
     g.roundBaseSpeed = roundBallSpeed;
     g.speedRampMultiplier = 1;
 
-    g.paddleH = g.mode === 'BIG BALLS' ? BALL : (g.mode === 'SHATTER PONG' ? Math.round(H * 0.85) : PH);
+    const sandboxBigBallSize = clamp(Number(g.sandboxSettings?.['BIG BALLS']?.ballSize || PH), 30, 110);
+    g.paddleH = modeActive(g, 'BIG BALLS') ? clamp(Math.round(PH * BALL / sandboxBigBallSize), 14, Math.round(H * 0.85)) : (modeActive(g, 'SHATTER PONG') ? Math.round(H * 0.85) : PH);
     g.leftPaddleH = g.rightPaddleH = g.paddleH;
     g.shatterPieces = [];
-    g.ballSize = g.mode === 'BIG BALLS' ? PH : BALL;
-    if (g.mode === 'AIR HOCKEY') {
+    g.ballSize = modeActive(g, 'BIG BALLS') ? sandboxBigBallSize : BALL;
+    if (modeActive(g, 'AIR HOCKEY')) {
       g.airGoalsL = 0; g.airGoalsR = 0;
       g.strikers = { left: { x: 105, y: H/2, vx: 0, vy: 0 }, right: { x: W-105, y: H/2, vx: 0, vy: 0 } };
     }
@@ -1205,29 +1228,29 @@
     g.balls = [];
     g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunHeldShotsL=g.gunHeldShotsR=0; g.gunHeldExpireL=g.gunHeldExpireR=0; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=10*FPS;
     g.boss=null;g.bossDeath=null;g.bossBullets=[];g.bossDefeated=false;g.bossHeartsL=g.bossHeartsR=3;g.bossBrokenL=g.bossBrokenR=0;g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
-    if(g.mode==='BOSS BATTLE'){
+    if(modeActive(g, 'BOSS BATTLE')){
       const ranges={BEGINNER:[60,63],NOVICE:[64,66],INTERMEDIATE:[67,69],ADVANCED:[70,72],ELITE:[73,75]};
       const [lo,hi]=ranges[app.botDifficulty]||ranges.INTERMEDIATE;
       g.boss={x:W/2,y:H/2,hp:Math.floor(rand(lo,hi+1)),maxHp:0,motionFrame:0,shootTimer:95,erraticTarget:H/2,erraticChange:0,glow:0};
       g.boss.maxHp=g.boss.hp;g.bossBullets=[];g.bossDefeated=false;
     }
 
-    if (g.mode === 'DONT HIT JUICE') {
+    if (modeActive(g, 'DONT HIT JUICE')) {
       g.juiceLivesL = g.juiceLivesR = 2;
       g.juiceY = H / 2;
       g.juiceV = choice([-2.8, 2.8]);
     }
 
-    if (g.mode === 'MULTI-BALL') {
+    if (modeActive(g, 'MULTI-BALL')) {
       g.multiLivesL = g.multiLivesR = 2;
     }
 
-    if (g.mode === 'DODGEBALL') {
+    if (modeActive(g, 'DODGEBALL')) {
       g.dodgeLivesL = g.dodgeLivesR = 2;
       g.dodgeCoolL = g.dodgeCoolR = 0;
     }
 
-    if (g.mode === 'INVISIBLE WALL') {
+    if (modeActive(g, 'INVISIBLE WALL')) {
       // Both equal-sized barriers travel across the entire vertical midline.
       const wallH = Math.round(H * 0.16);
       const minY = 35;
@@ -1238,55 +1261,56 @@
       ];
     }
 
-    if (g.mode === 'SPEED BALL') g.boosts = makeZones(2);
+    if (modeActive(g, 'SPEED BALL')) g.boosts = makeZones(Number(g.sandboxSettings?.['SPEED BALL']?.zoneCount || 2));
 
     const count =
-      g.mode === 'DODGEBALL' ? 4 :
-      g.mode === 'MULTI-BALL' ? 2 : 1;
+      (modeActive(g, 'DODGEBALL') ? (g.style === 'SANDBOX' ? 3 : 4) : 1) +
+      (modeActive(g, 'MULTI-BALL') ? 1 : 0);
 
     for (let i = 0; i < count; i++) {
       let dir = direction;
       let ox = 0;
       let oy = 0;
 
-      if (g.mode === 'DODGEBALL') {
+      if (modeActive(g, 'DODGEBALL')) {
         dir = i < 2 ? 1 : -1;
         ox = (i % 2 === 0 ? -1 : 1) * 75;
         oy = (i - 1.5) * 42;
       }
 
-      if (g.mode === 'MULTI-BALL') {
+      if (modeActive(g, 'MULTI-BALL')) {
         dir = i === 0 ? 1 : -1;
         oy = i === 0 ? -45 : 45;
       }
 
-      if (g.mode === 'DONT HIT JUICE') ox = direction * 75;
+      if (modeActive(g, 'DONT HIT JUICE')) ox = direction * 75;
 
       // Give every opening serve a meaningful vertical component so a
       // perfectly horizontal, AFK-friendly rally cannot happen.
       const launchAngle = (Math.random() < 0.5 ? -1 : 1) * rand(.28, .50);
       g.balls.push({
-        x: W / 2 - g.ballSize / 2 + (g.mode === 'BOSS BATTLE' ? -dir * 90 : (g.mode === 'CIRCULAR MODE' ? 0 : ox)),
-        y: H / 2 - g.ballSize / 2 + (g.mode === 'CIRCULAR MODE' ? 0 : oy),
+        x: W / 2 - g.ballSize / 2 + (modeActive(g, 'BOSS BATTLE') ? -dir * 90 : (modeActive(g, 'CIRCULAR MODE') ? 0 : ox)),
+        y: H / 2 - g.ballSize / 2 + (modeActive(g, 'CIRCULAR MODE') ? 0 : oy),
         vx: dir * roundBallSpeed * Math.cos(launchAngle),
         vy: roundBallSpeed * Math.sin(launchAngle),
         speed: roundBallSpeed,
         lastHitter: null,
         boostInside: [],
-        extra: false
+        extra: false,
+        dodgeball: modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || i === 1 || i === 2)
       });
     }
 
     g.countdown = 3 * FPS;
 
-    setText(ui.modeLabel, 'MODE: ' + g.mode);
-    setText(ui.hint, hints[g.mode]);
+    setText(ui.modeLabel, g.style === 'SANDBOX' ? 'SANDBOX · ' + (g.activeModes.join(' + ') || 'NORMAL') : 'MODE: ' + g.mode);
+    setText(ui.hint, g.style === 'SANDBOX' ? (g.activeModes.length ? 'Active modes stack and remain in play.' : 'Classic Pong. Score to add your first mode.') : hints[g.mode]);
     setText(ui.score, `${g.scoreL} : ${g.scoreR}`);
   }
 
 
   function gunShoot(side) {
-    const g=app.game;if(!g||g.mode!=='GUN MODE'||g.countdown>0)return;
+    const g=app.game;if(!g||!modeActive(g, 'GUN MODE')||g.countdown>0)return;
     const left=side==='LEFT',cd=left?'gunCooldownL':'gunCooldownR',held=left?'gunHeldL':'gunHeldR',broken=left?'gunBrokenL':'gunBrokenR';
     const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR',expireKey=left?'gunHeldExpireL':'gunHeldExpireR';
     if(g[broken]>0)return;
@@ -1309,7 +1333,7 @@
       g[cd]=5*FPS;
     }
   }
-  function requestGunShoot(side){if(!app.game||app.game.mode!=='GUN MODE')return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
+  function requestGunShoot(side){if(!app.game||!modeActive(app.game, 'GUN MODE'))return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
   function giveGunPower(type,side){const g=app.game;if(type==='REVIVE'){const k=side==='LEFT'?'gunHeartsL':'gunHeartsR';g[k]=Math.min(5,g[k]+1);}else{const k=side==='LEFT'?'gunHeldL':'gunHeldR',ek=side==='LEFT'?'gunHeldExpireL':'gunHeldExpireR';if(!g[k]){g[k]=type;g[ek]=type==='SHIELD'?3*FPS:type==='DOUBLE'?10*FPS:type==='TRIPLE'?15*FPS:0;g[side==='LEFT'?'gunHeldShotsL':'gunHeldShotsR']=type==='DOUBLE'?2:type==='TRIPLE'?3:0;}}}
   function spawnGunPower(){const g=app.game;if(g.gunPowerups.length>=2)return;const types=g.gunHeartsL+g.gunHeartsR<=3?['DOUBLE','TRIPLE','SHIELD','REVIVE']:['DOUBLE','TRIPLE','SHIELD'];let x=W/2,y=H/2;for(let i=0;i<60;i++){x=rand(100,W-100);y=rand(65,H-65);if(g.balls.every(b=>Math.hypot(x-b.x-g.ballSize/2,y-b.y-g.ballSize/2)>85))break;}g.gunPowerups.push({x,y,type:choice(types),r:19});}
   function clearGunPowerup(side){const g=app.game;if(!g)return;const suffix=side==='LEFT'?'L':'R';g['gunHeld'+suffix]=null;g['gunHeldShots'+suffix]=0;g['gunHeldExpire'+suffix]=0;}
@@ -1321,7 +1345,7 @@
     if(g[hk]<=0)point(left?1:-1);
   }
   function updateBossMode(){
-    const g=app.game;if(!g||g.mode!=='BOSS BATTLE'||g.bossDefeated||!g.boss)return;
+    const g=app.game;if(!g||!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||!g.boss)return;
     const boss=g.boss,bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
     boss.motionFrame++;boss.glow=(boss.glow||0)+.08;
     const cycle=boss.motionFrame%300;
@@ -1359,11 +1383,24 @@
       if(b.x< -25||b.x>W+25||b.y< -30||b.y>H+30)g.bossBullets.splice(i,1);
     }
   }
+  function applyBossDamage(amount) {
+    const g = app.game;
+    if (!g?.boss || g.bossDefeated) return;
+    g.boss.hp = Math.max(0, g.boss.hp - amount);
+    if (g.boss.hp > 0) return;
+    g.boss.hp = 0; g.bossDefeated = true;
+    const colors = ['#ff4d9d','#ff9d35','#ffe84d','#39ff88','#28dfff','#8b6cff','#e879ff'];
+    g.bossDeath = { x:g.boss.x, y:g.boss.y, age:0, particles:Array.from({length:54},(_,i)=>{const a=Math.PI*2*i/54+rand(-.12,.12),speed=rand(1.5,6.2);return{x:g.boss.x+Math.cos(a)*rand(5,28),y:g.boss.y+Math.sin(a)*rand(5,28),vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,size:rand(2,6),age:0,color:colors[i%colors.length]};}) };
+    g.bossBullets = []; g.mode = 'NORMAL';
+    setText(ui.hint, 'Boss defeated! The rest of this round is normal Pong.');
+    setText(ui.modeLabel, 'BOSS DEFEATED');
+  }
+
   function updateGunMode(){
     const g=app.game;for(const k of ['gunCooldownL','gunCooldownR','gunShieldL','gunShieldR','gunBrokenL','gunBrokenR'])if(g[k]>0)g[k]--;for(const side of ['L','R']){const ek='gunHeldExpire'+side,hk='gunHeld'+side,sk='gunHeldShots'+side;if(g[ek]>0&&--g[ek]===0){g[hk]=null;g[sk]=0;}}
     g.gunEffects.forEach(e=>{e.x+=e.vx;e.y+=e.vy;e.age++;});g.gunEffects=g.gunEffects.filter(e=>e.age<42);
     for(const b of g.gunBullets){b.prevX=b.x;b.prevY=b.y;b.x+=b.vx;b.y+=b.vy;if(b.y<=b.r){b.y=b.r;b.vy=Math.abs(b.vy);}if(b.y>=H-b.r){b.y=H-b.r;b.vy=-Math.abs(b.vy);}}
-    for(let i=g.gunBullets.length-1;i>=0;i--){const b=g.gunBullets[i];if(!b)continue;const other=g.gunBullets.find((q,j)=>j!==i&&q&&q.side!==b.side&&Math.hypot(q.x-b.x,q.y-b.y)<b.r+q.r);if(other){const x=(b.x+other.x)/2,y=(b.y+other.y)/2;g.gunEffects.push({x,y,vx:0,vy:0,age:0,side:'BOTH',explosion:true});g.gunBullets=g.gunBullets.filter(q=>q!==b&&q!==other);i=Math.min(i,g.gunBullets.length);continue;}if(b.side==='LEFT'&&b.x>=W-40&&b.y>=g.rightY&&b.y<=g.rightY+g.paddleH){damageGunPaddle('RIGHT');g.gunBullets.splice(i,1);}else if(b.side==='RIGHT'&&b.x<=40&&b.y>=g.leftY&&b.y<=g.leftY+g.paddleH){damageGunPaddle('LEFT');g.gunBullets.splice(i,1);}else if(b.x< -10||b.x>W+10)g.gunBullets.splice(i,1);}
+    for(let i=g.gunBullets.length-1;i>=0;i--){const b=g.gunBullets[i];if(!b)continue;const other=g.gunBullets.find((q,j)=>j!==i&&q&&q.side!==b.side&&Math.hypot(q.x-b.x,q.y-b.y)<b.r+q.r);if(other){const x=(b.x+other.x)/2,y=(b.y+other.y)/2;g.gunEffects.push({x,y,vx:0,vy:0,age:0,side:'BOTH',explosion:true});g.gunBullets=g.gunBullets.filter(q=>q!==b&&q!==other);i=Math.min(i,g.gunBullets.length);continue;}if(modeActive(g,'BOSS BATTLE')&&!g.bossDefeated&&g.boss&&getBossHitRegion(b.x,b.y,g.boss)){applyBossDamage(4);g.gunEffects.push({x:b.x,y:b.y,vx:0,vy:0,age:0,side:b.side});g.gunBullets.splice(i,1);}else if(b.side==='LEFT'&&b.x>=W-40&&b.y>=g.rightY&&b.y<=g.rightY+g.paddleH){damageGunPaddle('RIGHT');g.gunBullets.splice(i,1);}else if(b.side==='RIGHT'&&b.x<=40&&b.y>=g.leftY&&b.y<=g.leftY+g.paddleH){damageGunPaddle('LEFT');g.gunBullets.splice(i,1);}else if(b.x< -10||b.x>W+10)g.gunBullets.splice(i,1);}
     for(const ball of g.balls){
       const cx=ball.x+g.ballSize/2,cy=ball.y+g.ballSize/2;
       const p=g.gunPowerups.find(q=>Math.hypot(cx-q.x,cy-q.y)<q.r+g.ballSize/2);
@@ -1412,14 +1449,14 @@
         x: W / 2 - g.ballSize / 2 + (i ? 16 : -16),
         y: H / 2 - g.ballSize / 2 + (i ? 35 : -35),
         vx: dir * speed * Math.cos(angle), vy: speed * Math.sin(angle),
-        speed, lastHitter: null, boostInside: [], extra: true, alpha: 1
+        speed, lastHitter: null, boostInside: [], extra: true, alpha: 1, dodgeball: true
       });
     });
   }
 
   function fadeExtraDodgeballs() {
     const g = app.game;
-    const extras = g.balls.filter(ball => ball.extra && !ball.fadeOut);
+    const extras = g.balls.filter(ball => ball.extra && !ball.fadeOut && (g.style !== 'SANDBOX' || ball.dodgeball));
     if (!extras.length) return;
     extras.forEach(ball => { ball.fadeOut = true; });
     g.nextDodgeSpawnFrame = g.modeElapsedFrames + 30 * FPS;
@@ -1456,7 +1493,7 @@
   }
   function flap(side) {
     const g = app.game;
-    if (!g || g.mode !== 'FLAPPY BIRD') return;
+    if (!g || !modeActive(g, 'FLAPPY BIRD')) return;
 
     if (app.room && !app.isHost) {
       app.roomChannel?.send({
@@ -1536,21 +1573,21 @@
   function paddleHeight(side) {
     const g = app.game;
     if (!g) return PH;
-    return g.mode === 'SHATTER PONG' ? (side === 'left' ? g.leftPaddleH : g.rightPaddleH) : g.paddleH;
+    return modeActive(g, 'SHATTER PONG') ? (side === 'left' ? g.leftPaddleH : g.rightPaddleH) : g.paddleH;
   }
 
   function movePaddles() {
     const g = app.game;
-    if (g.mode === 'CIRCULAR MODE') { moveCircularPaddles(); return; }
-    if(g.mode==='BOSS BATTLE'){
+    if (modeActive(g, 'CIRCULAR MODE')) { moveCircularPaddles(); return; }
+    if(modeActive(g, 'BOSS BATTLE') && !g.bossDefeated){
       g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
-      const move=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'bossBrokenL':'bossBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
+      const move=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'bossBrokenL':'bossBrokenR',gunBroken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0||(modeActive(g,'GUN MODE')&&g[gunBroken]>0))return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){move('LEFT',app.localInput);move('RIGHT',app.remoteInput);}
       else if(app.room&&!app.isHost)move('RIGHT',app.localInput);
       else if(app.playerCount===2){move('LEFT',{up:app.pressed.has('w'),down:app.pressed.has('s')});move('RIGHT',{up:app.pressed.has('arrowup'),down:app.pressed.has('arrowdown')});}
       else{
-        if(app.mouseActive&&g.bossBrokenL<=0)g.leftY=clamp(app.mouseY-g.paddleH/2,0,H-g.paddleH);else move('LEFT',app.localInput);
-        if(g.bossBrokenR<=0){
+        if(app.mouseActive&&g.bossBrokenL<=0&&(!modeActive(g,'GUN MODE')||g.gunBrokenL<=0))g.leftY=clamp(app.mouseY-g.paddleH/2,0,H-g.paddleH);else move('LEFT',app.localInput);
+        if(g.bossBrokenR<=0&&(!modeActive(g,'GUN MODE')||g.gunBrokenR<=0)){
           const bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
           const elite=app.botDifficulty==='ELITE';
           const paddlePlane=W-39-g.ballSize,bulletPlane=W-39,span=H-g.ballSize;
@@ -1618,7 +1655,7 @@
       }
       g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);return;
     }
-    if(g.mode==='GUN MODE'){
+    if(modeActive(g, 'GUN MODE')){
       const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}
       else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);
@@ -1672,9 +1709,9 @@
     }
     const leftH = paddleHeight('left');
     const rightH = paddleHeight('right');
-    if (g.mode === 'AIR HOCKEY') { moveAirHockeyStrikers(); return; }
+    if (modeActive(g, 'AIR HOCKEY')) { moveAirHockeyStrikers(); return; }
 
-    if (g.mode === 'FLAPPY BIRD') {
+    if (modeActive(g, 'FLAPPY BIRD')) {
       // One upward impulse per key press; gravity continuously pulls paddles down.
       g.leftV = clamp(g.leftV + .42, -20, 10);
       g.rightV = clamp(g.rightV + .42, -20, 10);
@@ -1704,7 +1741,7 @@
       return;
     }
 
-    const direction = g.mode === 'THE REVERSE' ? 1 : -1;
+    const direction = modeActive(g, 'THE REVERSE') ? 1 : -1;
 
     if (app.isHost && app.room) {
       if (app.localInput.up) g.leftY += direction * PADDLE_SPEED;
@@ -1736,7 +1773,7 @@
       g.aiReactionTimer = Math.max(0, (g.aiReactionTimer || 0) - 1);
 
       if (g.aiReactionTimer === 0) {
-        if (g.mode === 'DODGEBALL') {
+        if (modeActive(g, 'DODGEBALL')) {
           const threats = incoming.map(b => b.y + g.ballSize / 2);
           if (threats.length) {
             const candidates = new Set([0, H - rightH]);
@@ -1769,7 +1806,7 @@
 
       let targetY = clamp(g.aiTargetY ?? (H - rightH) / 2, 0, H - rightH);
       // In Gun Mode the bot must evade incoming player shots, never chase them.
-      if (g.mode === 'GUN MODE') {
+      if (modeActive(g, 'GUN MODE')) {
         const threats = g.gunBullets.filter(b => b.side === 'LEFT' && b.vx > 0 && b.x < W - 20)
           .map(b => ({ y: b.y + b.vy * Math.max(0, (W - 48 - b.x) / b.vx), frames: Math.max(0, (W - 48 - b.x) / b.vx) }))
           .filter(t => t.frames <= 70);
@@ -1783,7 +1820,7 @@
           if (canReact) targetY = clamp(safe + rand(-bot.error*.25, bot.error*.25), 0, H-rightH);
         }
       }
-      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated){
+      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated){
         const threats=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx<0&&b.x>40)
           .map(b=>({frames:Math.max(0,(b.x-39)/Math.max(.1,-b.vx)),y:b.y+b.vy*Math.max(0,(b.x-39)/Math.max(.1,-b.vx))}))
           .filter(t=>t.frames<=100).sort((a,b)=>a.frames-b.frames);
@@ -1938,7 +1975,7 @@
 
   function accelerateOnPaddleHit(ball) {
     const g = app.game;
-    if (g.mode === 'SPEED BALL') return;
+    if (modeActive(g, 'SPEED BALL')) return;
     const timedMultiplier = g.speedRampMultiplier || 1;
     const speedLimit = (g.roundBaseSpeed || BASE_SPEED) * timedMultiplier * 1.8;
     ball.speed = Math.min(speedLimit, (ball.speed || g.roundBaseSpeed || BASE_SPEED) * 1.045);
@@ -1965,7 +2002,7 @@
     const g = app.game;
     if (!g) return;
     const centerX = side === 'LEFT' ? W / 4 : W * 3 / 4;
-    const heartX = g.mode==='BOSS BATTLE' ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
+    const heartX = modeActive(g, 'BOSS BATTLE') ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
     g.lifeBreaks ||= [];
     g.lifeBreaks.push({
       x: heartX,
@@ -1981,14 +2018,14 @@
 
     // Keep the ball clear of Juice at center court. In this mode only,
     // respawn on the side it is moving toward, matching the opening spawn.
-    const spawnOffsetX = g.mode === 'DONT HIT JUICE' ? dir * 75 : 0;
+    const spawnOffsetX = modeActive(g, 'DONT HIT JUICE') ? dir * 75 : 0;
     ball.x = W / 2 - g.ballSize / 2 + spawnOffsetX;
     ball.y = H / 2 - g.ballSize / 2 + choice([-45, 45]);
 
-    const paceMultiplier = g.mode === 'SPEED BALL'
+    const paceMultiplier = modeActive(g, 'SPEED BALL')
       ? 1
       : Math.min(1.20, 1 + Math.max(0, g.roundNumber - 1) * 0.015);
-    const liveRamp = g.mode === 'SPEED BALL' ? 1 : (g.speedRampMultiplier || 1);
+    const liveRamp = modeActive(g, 'SPEED BALL') ? 1 : (g.speedRampMultiplier || 1);
     ball.speed = BASE_SPEED * paceMultiplier * liveRamp;
     ball.vx = dir * ball.speed * Math.cos(angle);
     ball.vy = ball.speed * Math.sin(angle);
@@ -2019,7 +2056,7 @@
   function point(direction) {
     const g = app.game;
 
-    if(g.mode==='GUN MODE') clearGunPowerup(direction===1?'LEFT':'RIGHT');
+    if(modeActive(g, 'GUN MODE')) clearGunPowerup(direction===1?'LEFT':'RIGHT');
 
     if (direction === 1) g.scoreR++;
     else g.scoreL++;
@@ -2068,9 +2105,95 @@
       return;
     }
 
+    if (g.style === 'SANDBOX') {
+      beginSandboxChoice(direction);
+      return;
+    }
     setupRound(direction);
   }
 
+  function sandboxRemainingModes() {
+    const active = new Set(app.game?.activeModes || []);
+    return SANDBOX_MODES.filter(mode => !active.has(mode));
+  }
+
+  function renderSandboxChoice() {
+    const g = app.game;
+    const overlay = byId('sandbox-choice-overlay');
+    const options = byId('sandbox-choice-options');
+    const message = byId('sandbox-choice-message');
+    const timerLabel = byId('sandbox-choice-timer');
+    if (!overlay || !g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) { overlay?.classList.add('hidden'); if (options) { options.replaceChildren(); options.dataset.optionKey = ''; } return; }
+    overlay.classList.remove('hidden');
+    const localChooser = !app.room ? (app.playerCount === 1 ? g.sandboxChoiceSide === 'LEFT' : true) : (app.isHost ? g.sandboxChoiceSide === 'LEFT' : g.sandboxChoiceSide === 'RIGHT');
+    message.textContent = localChooser ? 'Choose one mode. The other player is waiting.' : 'Your opponent is choosing the next mode…';
+    if (timerLabel) timerLabel.textContent = Math.max(0, Math.ceil((g.sandboxChoiceExpiresAt - Date.now()) / 1000)) + ' seconds to choose';
+    const optionKey = g.sandboxChoiceOptions.join('|');
+    if (options.dataset.optionKey === optionKey) return;
+    options.dataset.optionKey = optionKey;
+    options.replaceChildren();
+    if (localChooser) g.sandboxChoiceOptions.forEach(mode => {
+      const button = document.createElement('button'); button.type = 'button'; button.className = 'sandbox-choice-button'; button.textContent = mode; button.dataset.mode = mode; options.appendChild(button);
+    });
+  }
+
+  function showSandboxModeSettings(mode) {
+    const g = app.game, options = byId('sandbox-choice-options'), panel = byId('sandbox-choice-settings');
+    if (!g || !panel) return;
+    g.sandboxPendingMode = mode; panel.replaceChildren(); panel.classList.remove('hidden'); options.replaceChildren();
+    const title = document.createElement('p'); title.textContent = mode === 'SPEED BALL' ? 'Choose your speed zones' : 'Adjust the ball size'; panel.appendChild(title);
+    if (mode === 'SPEED BALL') {
+      const row = document.createElement('div'); row.className = 'sandbox-setting-row';
+      [[1,'ONE BIG CIRCLE'],[2,'TWO SMALL CIRCLES']].forEach(([count,label]) => { const b=document.createElement('button');b.className='sandbox-setting-button';b.type='button';b.textContent=label;b.dataset.zoneCount=String(count);row.appendChild(b); }); panel.appendChild(row);
+    } else {
+      const label=document.createElement('label');label.textContent='Ball size: 90';label.id='sandbox-ball-size-label';
+      const slider=document.createElement('input');slider.type='range';slider.min='30';slider.max='110';slider.step='5';slider.value=String(g.sandboxSettings?.['BIG BALLS']?.ballSize||PH);slider.className='sandbox-size-slider';slider.id='sandbox-ball-size-slider';
+      slider.addEventListener('input',()=>{label.textContent='Ball size: '+slider.value;});panel.append(label,slider);
+      const apply=document.createElement('button');apply.type='button';apply.className='sandbox-setting-apply';apply.dataset.applySettings='true';apply.textContent='APPLY';panel.appendChild(apply);
+    }
+  }
+
+  function submitSandboxModeChoice(mode, settings) {
+    const g = app.game; if (!g) return;
+    g.sandboxPendingSettings = settings || {};
+    if (app.room && !app.isHost && g.sandboxChoiceSide === 'RIGHT') {
+      app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-select', payload: { playerId: app.user?.id, mode, settings: g.sandboxPendingSettings } });
+      byId('sandbox-choice-options')?.replaceChildren(); byId('sandbox-choice-settings')?.classList.add('hidden');
+      byId('sandbox-choice-message').textContent = 'Choice submitted. Waiting for the next round…';
+    } else resolveSandboxChoice(mode, settings);
+  }
+
+  function resolveSandboxChoice(mode, settings = {}) {
+    const g = app.game;
+    if (!g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) return;
+    const remaining = sandboxRemainingModes();
+    const selected = remaining.includes(mode) ? mode : choice(remaining);
+    clearTimeout(g.sandboxChoiceTimer); g.sandboxChoiceTimer = null;
+    clearInterval(g.sandboxChoiceInterval); g.sandboxChoiceInterval = null;
+    if (!selected) { g.sandboxChoicePending = false; g.paused = false; setupRound(g.pendingServeDirection || 1); return; }
+    g.activeModes.push(selected); g.recentModes.push(selected);
+    if (selected === 'SPEED BALL') g.sandboxSettings['SPEED BALL'] = { zoneCount: settings.zoneCount === 1 ? 1 : 2 };
+    if (selected === 'BIG BALLS') g.sandboxSettings['BIG BALLS'] = { ballSize: clamp(Number(settings.ballSize || PH), 30, 110) };
+    g.sandboxChoicePending = false; g.sandboxChoiceOptions = []; g.sandboxChoiceExpiresAt = 0; g.paused = false; g.sandboxPendingMode = null; g.sandboxPendingSettings = {};
+    byId('sandbox-choice-settings')?.classList.add('hidden');
+    byId('sandbox-choice-overlay')?.classList.add('hidden');
+    if (app.room && app.isHost) app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-resolved', payload: { mode: selected, activeModes: [...g.activeModes], sandboxSettings: { ...g.sandboxSettings } } });
+    setupRound(g.pendingServeDirection || 1);
+  }
+
+  function beginSandboxChoice(direction) {
+    const g = app.game; if (!g || g.style !== 'SANDBOX') return;
+    const remaining = sandboxRemainingModes(); if (!remaining.length) { setupRound(direction); return; }
+    const scorer = direction === 1 ? 'RIGHT' : 'LEFT';
+    g.pendingServeDirection = direction; g.sandboxChoiceSide = scorer; g.sandboxChoicePending = true; g.paused = true; g.sandboxPendingMode = null; g.sandboxPendingSettings = {};
+    byId('sandbox-choice-settings')?.classList.add('hidden');
+    if (app.playerCount === 1 && scorer === 'RIGHT') { resolveSandboxChoice(choice(remaining)); return; }
+    g.sandboxChoiceOptions = shuffle(remaining).slice(0, 4); g.sandboxChoiceExpiresAt = Date.now() + 5000;
+    renderSandboxChoice();
+    if (app.room && app.isHost && scorer === 'RIGHT') app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-offer', payload: { options: g.sandboxChoiceOptions, side: scorer, expiresAt: g.sandboxChoiceExpiresAt } });
+    if (app.room && !app.isHost && scorer === 'RIGHT') return;
+    g.sandboxChoiceTimer = setTimeout(() => { if (app.game?.sandboxChoicePending) resolveSandboxChoice(choice(sandboxRemainingModes())); }, 5000);
+  }
 
   function bossPointInPolygon(x,y,points){
     let inside=false;
@@ -2098,9 +2221,29 @@
     return null;
   }
 
+  function handleSandboxBallMiss(ball, side) {
+    const g = app.game, left = side === 'LEFT', direction = left ? 1 : -1;
+    let hasLifeRule = false, bossLivesActive = modeActive(g, 'BOSS BATTLE') && !g.bossDefeated;
+    if (bossLivesActive) { const key = left ? 'bossHeartsL' : 'bossHeartsR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if (modeActive(g, 'GUN MODE')) { clearGunPowerup(side); const key = left ? 'gunHeartsL' : 'gunHeartsR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if (modeActive(g, 'MULTI-BALL')) { const key = left ? 'multiLivesL' : 'multiLivesR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if (modeActive(g, 'DONT HIT JUICE')) { const key = left ? 'juiceLivesL' : 'juiceLivesR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if ((bossLivesActive && (left ? g.bossHeartsL : g.bossHeartsR) <= 0) || (modeActive(g, 'GUN MODE') && (left ? g.gunHeartsL : g.gunHeartsR) <= 0) || (modeActive(g, 'MULTI-BALL') && (left ? g.multiLivesL : g.multiLivesR) <= 0) || (modeActive(g, 'DONT HIT JUICE') && (left ? g.juiceLivesL : g.juiceLivesR) <= 0)) { point(direction); return; }
+    if (modeActive(g, 'MULTI-BALL')) {
+      g.balls = g.balls.filter(item => item !== ball);
+      const replacement = createTimedBall(left ? 1 : -1, rand(-45, 45)); replacement.extra = false; g.balls.push(replacement);
+      g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
+    } else if (hasLifeRule) {
+      respawn(ball, left ? 1 : -1);
+      g.countdown = bossLivesActive ? 60 : modeActive(g, 'DONT HIT JUICE') ? 90 : 0;
+    } else {
+      point(direction);
+    }
+  }
+
   function updateBalls() {
     const g = app.game;
-    if (g.mode === 'CIRCULAR MODE') { updateCircularBalls(); return; }
+    if (modeActive(g, 'CIRCULAR MODE')) { updateCircularBalls(); return; }
 
     for (const b of [...g.balls]) {
       const oldX = b.x;
@@ -2111,7 +2254,7 @@
 
       b.x += b.vx;
       b.y += b.vy;
-      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated&&g.boss){
+      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated&&g.boss){
         const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2;
         const region=getBossHitRegion(cx,cy,g.boss);
         if(region&&!b.bossInside){
@@ -2139,7 +2282,7 @@
       }
 
 
-      if (g.mode === 'INVISIBLE WALL') {
+      if (modeActive(g, 'INVISIBLE WALL')) {
         for (const wall of g.walls || []) {
           const crossed =
             (oldX + g.ballSize <= wall.x && b.x + g.ballSize >= wall.x) ||
@@ -2156,7 +2299,7 @@
         }
       }
 
-      if (g.mode === 'SPEED BALL') {
+      if (modeActive(g, 'SPEED BALL')) {
         g.boosts.forEach((z, i) => {
           const inside =
             Math.hypot(
@@ -2176,7 +2319,7 @@
         });
       }
 
-      if (g.mode === 'DONT HIT JUICE') {
+      if (modeActive(g, 'DONT HIT JUICE')) {
         const hit =
           b.x + g.ballSize >= W / 2 - 19 &&
           b.x <= W / 2 + 19 &&
@@ -2208,7 +2351,7 @@
         }
       }
 
-      if (g.mode === 'DODGEBALL') {
+      if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball)) {
         if (b.fadeOut) {
           b.alpha = Math.max(0, (b.alpha ?? 1) - 1 / 30);
           if (b.alpha <= 0) g.balls = g.balls.filter(ball => ball !== b);
@@ -2285,9 +2428,9 @@
       if (crossedLeft) {
         const t = (oldX - leftPlane) / (oldX - b.x);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((g.mode!=='GUN MODE'||g.gunBrokenL<=0) && (g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
+        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenL<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
           b.y = impactY;
-          if (g.mode === 'SHATTER PONG') shatterPaddle('LEFT', impactY + g.ballSize / 2);
+          if (modeActive(g, 'SHATTER PONG')) shatterPaddle('LEFT', impactY + g.ballSize / 2);
           bounce(b, g.leftY, 1, 'left');
           b.x = leftPlane + 1;
           b.lastHitter = 'LEFT';
@@ -2297,9 +2440,9 @@
       if (crossedRight) {
         const t = (rightPlane - oldX) / (b.x - oldX);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((g.mode!=='GUN MODE'||g.gunBrokenR<=0) && (g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
+        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenR<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
           b.y = impactY;
-          if (g.mode === 'SHATTER PONG') shatterPaddle('RIGHT', impactY + g.ballSize / 2);
+          if (modeActive(g, 'SHATTER PONG')) shatterPaddle('RIGHT', impactY + g.ballSize / 2);
           bounce(b, g.rightY, -1, 'right');
           b.x = rightPlane - 1;
           b.lastHitter = 'RIGHT';
@@ -2307,19 +2450,20 @@
       }
 
       if (b.x + g.ballSize < 0) {
-        if (g.mode === 'BOSS BATTLE') {
+        if (g.style === 'SANDBOX') { handleSandboxBallMiss(b, 'LEFT'); continue; }
+        if (modeActive(g, 'BOSS BATTLE')) {
           g.bossHeartsL = Math.max(0, g.bossHeartsL - 1);
           loseLife('LEFT', g.bossHeartsL);
           if (g.bossHeartsL <= 0) { point(1); return; }
           respawn(b, 1);
           g.countdown = 60;
-        } else if (g.mode === 'GUN MODE') {
+        } else if (modeActive(g, 'GUN MODE')) {
           clearGunPowerup('LEFT');
           g.gunHeartsL = Math.max(0, g.gunHeartsL - 1);
           loseLife('LEFT', g.gunHeartsL);
           if (g.gunHeartsL <= 0) { point(1); return; }
           respawn(b, 1);
-        } else if (g.mode === 'MULTI-BALL') {
+        } else if (modeActive(g, 'MULTI-BALL')) {
           g.multiLivesL--;
           loseLife('LEFT', g.multiLivesL);
 
@@ -2334,7 +2478,7 @@
           replacement.extra = false;
           g.balls.push(replacement);
           g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
-        } else if (g.mode === 'DONT HIT JUICE') {
+        } else if (modeActive(g, 'DONT HIT JUICE')) {
           // Missing the left paddle costs one life, but does not end the match.
           g.juiceLivesL--;
           loseLife('LEFT', g.juiceLivesL);
@@ -2352,19 +2496,20 @@
         }
 
       } else if (b.x > W) {
-        if (g.mode === 'BOSS BATTLE') {
+        if (g.style === 'SANDBOX') { handleSandboxBallMiss(b, 'RIGHT'); continue; }
+        if (modeActive(g, 'BOSS BATTLE')) {
           g.bossHeartsR = Math.max(0, g.bossHeartsR - 1);
           loseLife('RIGHT', g.bossHeartsR);
           if (g.bossHeartsR <= 0) { point(-1); return; }
           respawn(b, -1);
           g.countdown = 60;
-        } else if (g.mode === 'GUN MODE') {
+        } else if (modeActive(g, 'GUN MODE')) {
           clearGunPowerup('RIGHT');
           g.gunHeartsR = Math.max(0, g.gunHeartsR - 1);
           loseLife('RIGHT', g.gunHeartsR);
           if (g.gunHeartsR <= 0) { point(-1); return; }
           respawn(b, -1);
-        } else if (g.mode === 'MULTI-BALL') {
+        } else if (modeActive(g, 'MULTI-BALL')) {
           g.multiLivesR--;
           loseLife('RIGHT', g.multiLivesR);
 
@@ -2379,7 +2524,7 @@
           replacement.extra = false;
           g.balls.push(replacement);
           g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
-        } else if (g.mode === 'DONT HIT JUICE') {
+        } else if (modeActive(g, 'DONT HIT JUICE')) {
           // Missing the right paddle costs one life, but does not end the match.
           g.juiceLivesR--;
           loseLife('RIGHT', g.juiceLivesR);
@@ -2456,7 +2601,7 @@
       g.shatterPieces = g.shatterPieces.filter(piece => piece.age < 45 && piece.y < H + 30);
     }
 
-    if (g.mode === 'INVISIBLE WALL') {
+    if (modeActive(g, 'INVISIBLE WALL')) {
       (g.walls || []).forEach(wall => {
         wall.y += wall.vy;
         if (wall.y <= wall.minY || wall.y >= wall.maxY) {
@@ -2472,12 +2617,12 @@
       g.countdown--;
     } else {
       g.modeElapsedFrames++;
-      if (g.mode === 'CIRCULAR MODE') {
+      if (modeActive(g, 'CIRCULAR MODE')) {
         g.circularRadius = Math.max(178, CIRCLE_R - (g.modeElapsedFrames / FPS) * 0.8);
       }
 
       // Hidden active-play timers: paused and countdown frames do not count.
-      if (g.mode !== 'SPEED BALL') {
+      if (!modeActive(g, 'SPEED BALL')) {
         const rampPercent = Math.min(80, Math.floor(g.modeElapsedFrames / (5 * FPS)) * 8);
         const nextMultiplier = 1 + rampPercent / 100;
         if (nextMultiplier > g.speedRampMultiplier) {
@@ -2491,25 +2636,26 @@
         }
       }
 
-      if (g.mode === 'DODGEBALL') {
+      if (modeActive(g, 'DODGEBALL')) {
         if (g.dodgeCoolL > 0) g.dodgeCoolL--;
         if (g.dodgeCoolR > 0) g.dodgeCoolR--;
       }
 
-      if (g.mode === 'MULTI-BALL' && g.modeElapsedFrames >= g.nextMultiSpawnFrame) {
+      if (modeActive(g, 'MULTI-BALL') && g.modeElapsedFrames >= g.nextMultiSpawnFrame) {
         addTimedMultiBall();
         g.nextMultiSpawnFrame += 15 * FPS;
-      } else if (g.mode === 'DODGEBALL' && g.modeElapsedFrames >= g.nextDodgeSpawnFrame) {
+      }
+      if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame) {
         addTimedDodgePair();
         g.nextDodgeSpawnFrame += 15 * FPS;
       }
 
       movePaddles();
 
-      if (g.mode === 'AIR HOCKEY') {
+      if (modeActive(g, 'AIR HOCKEY')) {
         updateAirHockeyPuck();
       } else {
-        if (g.mode === 'DONT HIT JUICE') {
+        if (modeActive(g, 'DONT HIT JUICE')) {
           g.juiceY += g.juiceV;
           if (g.juiceY < 70 || g.juiceY > H - 25) g.juiceV *= -1;
         }
@@ -2517,8 +2663,8 @@
       }
       // Run Gun Mode projectile collisions after the ball has moved, using both
       // objects' actual previous/current positions rather than predicted velocity.
-      if(g.mode==='GUN MODE') updateGunMode();
-      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated)updateBossMode();
+      if(modeActive(g, 'GUN MODE')) updateGunMode();
+      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated)updateBossMode();
     }
 
     draw();
@@ -2709,8 +2855,8 @@
 
     ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
-    if(g.mode==='AIR HOCKEY'){drawAirHockeyTable();return;}
-    if(g.mode==='CIRCULAR MODE'){drawCircularMode();return;}
+    if(modeActive(g, 'AIR HOCKEY')){drawAirHockeyTable();return;}
+    if(modeActive(g, 'CIRCULAR MODE')){drawCircularMode();return;}
 
     ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 3;
@@ -2722,7 +2868,7 @@
       ctx.stroke();
     }
 
-    if (g.mode === 'SPEED BALL') {
+    if (modeActive(g, 'SPEED BALL')) {
       const pulse = (Math.sin(app.hue * Math.PI * 16) + 1) / 2;
       g.boosts.forEach(z => {
         ctx.save();
@@ -2739,7 +2885,7 @@
       });
     }
 
-    if (g.mode === 'INVISIBLE WALL') {
+    if (modeActive(g, 'INVISIBLE WALL')) {
       // Invisible during normal play; reveal only the wall that was just hit.
       (g.walls || []).forEach(wall => {
         if (wall.reveal <= 0) return;
@@ -2753,7 +2899,7 @@
       });
     }
 
-    if (g.mode === 'DONT HIT JUICE') {
+    if (modeActive(g, 'DONT HIT JUICE')) {
       const jx = W / 2, jy = g.juiceY;
       ctx.save();
       ctx.setLineDash([3, 2]); ctx.strokeStyle = '#00bfff'; ctx.lineWidth = 1;
@@ -2772,33 +2918,33 @@
       drawLifePair(W * 3 / 4, 88, g.juiceLivesR);
     }
 
-    if (g.mode === 'MULTI-BALL') {
+    if (modeActive(g, 'MULTI-BALL')) {
       ctx.font = 'bold 12px Arial';
       ctx.fillStyle = '#ff8caa';
       drawLifePair(W / 4, 88, g.multiLivesL);
       drawLifePair(W * 3 / 4, 88, g.multiLivesR);
     }
 
-    if (g.mode === 'DODGEBALL') {
+    if (modeActive(g, 'DODGEBALL')) {
       drawLifePair(W / 4, 88, g.dodgeLivesL);
       drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
     }
-    if(g.mode==='BOSS BATTLE'&&!g.bossDefeated){
+    if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated){
       for(let i=0;i<3;i++){drawHeart(W/4+(i-1)*34,88,g.bossHeartsL>i);drawHeart(W*3/4+(i-1)*34,88,g.bossHeartsR>i);}
     }
 
     drawLifeBreaks();
 
-    if (g.mode === 'FLAPPY BIRD') {
+    if (modeActive(g, 'FLAPPY BIRD')) {
       drawFlappyWings(25, g.leftY, g.paddleH, 'left', g.leftWing, 0);
       drawFlappyWings(W - 25 - PW, g.rightY, g.paddleH, 'right', g.rightWing, .66);
     }
-    if(g.mode==='GUN MODE') drawGunOverlay();
+    if(modeActive(g, 'GUN MODE')) drawGunOverlay();
     else {
-      if(g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
-      if(g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
+      if(!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
+      if(!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
     }
-    if(g.mode==='BOSS BATTLE'||g.bossDeath)drawBossBattleOverlay();
+    if(modeActive(g, 'BOSS BATTLE')||g.bossDeath)drawBossBattleOverlay();
     (g.shatterPieces || []).forEach(piece => {
       const progress = piece.age / 45;
       ctx.save();
@@ -2824,7 +2970,7 @@
         Math.PI * 2
       );
 
-      ctx.fillStyle = g.mode === 'DODGEBALL'
+      ctx.fillStyle = modeActive(g, 'DODGEBALL')
         ? '#39ff14'
         : rainbow(.33 + i * .12);
 
@@ -2832,7 +2978,7 @@
       ctx.restore();
     });
 
-    if (g.countdown > 0 && g.mode !== 'GUN MODE') {
+    if (g.countdown > 0 && !modeActive(g, 'GUN MODE')) {
       ctx.font = 'bold 48px Arial';
       ctx.fillStyle = 'white';
       ctx.fillText(Math.ceil(g.countdown / FPS), W / 2, H / 2 + 16);
@@ -2885,6 +3031,8 @@
       mode: g.mode,
       targetScore: g.targetScore || WIN,
       activeModes: [...(g.activeModes || [])],
+      sandboxSettings: { ...(g.sandboxSettings || {}) },
+      sandboxChoicePending: !!g.sandboxChoicePending, sandboxChoiceOptions: [...(g.sandboxChoiceOptions || [])], sandboxChoiceSide: g.sandboxChoiceSide || null, sandboxChoiceExpiresAt: g.sandboxChoiceExpiresAt || 0, pendingServeDirection: g.pendingServeDirection || 1,
       gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldShotsL:g.gunHeldShotsL,gunHeldShotsR:g.gunHeldShotsR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
       boss:g.boss?{...g.boss}:null,bossDeath:g.bossDeath?{...g.bossDeath,particles:g.bossDeath.particles.map(p=>({...p}))}:null,bossBullets:(g.bossBullets||[]).map(x=>({...x})),bossDefeated:g.bossDefeated,bossHeartsL:g.bossHeartsL,bossHeartsR:g.bossHeartsR,bossBrokenL:g.bossBrokenL,bossBrokenR:g.bossBrokenR,bossPrevLeftY:g.bossPrevLeftY,bossPrevRightY:g.bossPrevRightY,
       roundNumber: g.roundNumber,
@@ -2960,8 +3108,10 @@
 
     Object.assign(app.game, s);
     setText(ui.modeLabel, app.game.bossDefeated?'BOSS DEFEATED':(app.game.style==='SANDBOX'?'SANDBOX ARENA · '+(app.game.activeModes?.join(' + ')||'NORMAL'):'MODE: '+app.game.mode));
+    renderSandboxChoice();
     setText(ui.hint, app.game.bossDefeated?'Boss defeated! The rest of this round is normal Pong.':(hints[app.game.mode]||''));
     setText(ui.score, `${app.game.scoreL} : ${app.game.scoreR}`);
+    renderSandboxChoice();
     draw();
   }
 
@@ -3090,7 +3240,7 @@
       (k === ' ' || k === 'arrowup' || k === 'w') &&
       down &&
       !wasDown &&
-      app.game?.mode === 'FLAPPY BIRD'
+      modeActive(app.game, 'FLAPPY BIRD')
     ) {
       if (app.room && !app.isHost) flap('right');
       else if (!app.room && app.playerCount === 2 && (k === 'arrowup' || k === 'arrowdown')) flap('right');
@@ -3105,7 +3255,7 @@
       e.preventDefault();
     }
 
-    if (!e.repeat && app.game?.mode === 'GUN MODE') {
+    if (!e.repeat && modeActive(app.game, 'GUN MODE')) {
       if (e.key === ' ') requestGunShoot(app.room && !app.isHost ? 'RIGHT' : 'LEFT');
       else if (e.key === 'Enter' && !app.room && app.playerCount === 2) requestGunShoot('RIGHT');
     }
@@ -3141,8 +3291,8 @@
     const rect = ui.canvas.getBoundingClientRect();
     const clickedRight = app.playerCount === 2 && e.clientX >= rect.left + rect.width / 2;
     const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
-    if (app.game?.mode === 'GUN MODE') requestGunShoot(side);
-    else if (app.game?.mode === 'FLAPPY BIRD') flap(side.toLowerCase());
+    if (modeActive(app.game, 'GUN MODE')) requestGunShoot(side);
+    else if (modeActive(app.game, 'FLAPPY BIRD')) flap(side.toLowerCase());
   });
 
   ui.canvas.addEventListener('touchstart', e => {
@@ -3153,8 +3303,8 @@
       const touchX = e.touches[0].clientX;
       const clickedRight = app.playerCount === 2 && touchX >= r.left + r.width / 2;
       const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
-      if (app.game?.mode === 'GUN MODE') requestGunShoot(side);
-      else if (app.game?.mode === 'FLAPPY BIRD') flap(side.toLowerCase());
+      if (modeActive(app.game, 'GUN MODE')) requestGunShoot(side);
+      else if (modeActive(app.game, 'FLAPPY BIRD')) flap(side.toLowerCase());
       else {
         app.mouseX = (touchX - r.left) * W / r.width;
         app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
@@ -3164,7 +3314,7 @@
   }, { passive: false });
 
   ui.canvas.addEventListener('touchmove', e => {
-    if (e.touches[0] && app.game?.mode !== 'FLAPPY BIRD') {
+    if (e.touches[0] && !modeActive(app.game, 'FLAPPY BIRD')) {
       const r = ui.canvas.getBoundingClientRect();
       app.mouseX=(e.touches[0].clientX-r.left)*W/r.width;
       app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
@@ -3216,6 +3366,19 @@
     }
   });
 
+  byId('sandbox-choice-settings')?.addEventListener('click', event => {
+    const g = app.game; if (!g?.sandboxPendingMode) return;
+    const zoneButton = event.target.closest('button[data-zone-count]');
+    if (zoneButton) { submitSandboxModeChoice(g.sandboxPendingMode, { zoneCount: Number(zoneButton.dataset.zoneCount) }); return; }
+    if (event.target.closest('button[data-apply-settings]')) { submitSandboxModeChoice(g.sandboxPendingMode, { ballSize: Number(byId('sandbox-ball-size-slider')?.value || PH) }); }
+  });
+
+  byId('sandbox-choice-options')?.addEventListener('click', event => {
+    const button = event.target.closest('button[data-mode]'); if (!button || !app.game?.sandboxChoicePending) return;
+    const mode = button.dataset.mode;
+    if (mode === 'SPEED BALL' || mode === 'BIG BALLS') showSandboxModeSettings(mode);
+    else submitSandboxModeChoice(mode, {});
+  });
   ui.sandboxBtn?.addEventListener('click', () => { show(ui.sandboxTarget); });
   ui.sandboxTargetBackBtn?.addEventListener('click', () => show(ui.style));
   document.querySelectorAll('.sandbox-target-button').forEach(button => {

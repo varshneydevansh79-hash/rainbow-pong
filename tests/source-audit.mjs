@@ -13,7 +13,8 @@ for (const match of js.matchAll(/byId\('([^']+)'\)/g)) {
   const hasFallback =
     (id === 'gameCanvas' && /byId\('game-canvas'\)\s*\|\|\s*byId\('gameCanvas'\)/.test(js)) ||
     (id === 'nickname-input' && /byId\('nickname-input'\)\s*\|\|\s*byId\('nickname'\)/.test(js)) ||
-    (id === 'room-code-input' && /byId\('join-code-input'\)\s*\|\|\s*byId\('room-code-input'\)/.test(js));
+    (id === 'room-code-input' && /byId\('join-code-input'\)\s*\|\|\s*byId\('room-code-input'\)/.test(js)) ||
+    (id === 'sandbox-ball-size-slider' && /slider\.id\s*=\s*'sandbox-ball-size-slider'/.test(js));
   assert.ok(ids.includes(id) || hasFallback, 'Missing HTML element referenced by JS: ' + id);
 }
 
@@ -38,5 +39,25 @@ assert.match(css, /font: 800 clamp\(10px, 1\.1vw, 14px\) \/ 1\.25 var\(--font-di
 assert.match(css, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandbox target labels must wrap instead of overlapping');
 
 
+
+assert.ok(js.includes("const SANDBOX_MODES = MODES.filter(mode => !['AIR HOCKEY', 'CIRCULAR MODE'].includes(mode))"), 'Sandbox excludes Air Hockey and Circular Mode');
+assert.ok(js.includes("function beginSandboxChoice(direction)"), 'Sandbox opens a choice after each point');
+assert.ok(js.includes("shuffle(remaining).slice(0, 4)"), 'Human scorer receives four random unused modes');
+assert.ok(js.includes("resolveSandboxChoice(choice(remaining))"), 'Bot scoring selects an unused mode automatically');
+assert.ok(js.includes("}, 5000)"), 'Sandbox selection falls back after five seconds');
+assert.ok(js.includes("event: 'sandbox-choice-offer'"), 'Online opponent receives a selection notice');
+assert.ok(js.includes("event: 'sandbox-choice-select'"), 'Online guest can submit a selected mode');
+assert.ok(js.includes("const modeActive = (g, mode)"), 'Sandbox supports cumulative active modes');
+assert.ok(html.includes('id="sandbox-choice-overlay"'), 'Sandbox choice overlay exists');
+assert.ok(css.includes('.sandbox-choice-overlay{position:absolute'), 'Sandbox choice overlay covers the arena');
+assert.ok(js.includes("if (app.game?.style === 'SANDBOX') return null"), 'Sandbox matches never award or deduct XP');
+assert.ok(js.includes('function showSandboxModeSettings(mode)'), 'Speed Ball and Big Balls expose their customization settings');
+assert.ok(js.includes("zoneCount: settings.zoneCount === 1 ? 1 : 2"), 'Speed Ball supports one large or two small boost circles');
+assert.ok(js.includes("sandboxBigBallSize = clamp(Number(g.sandboxSettings?.['BIG BALLS']?.ballSize || PH), 30, 110)"), 'Big Balls supports a bounded ball-size setting');
+assert.ok(js.includes('applyBossDamage(4)'), 'Gun bullets deal four damage to the Boss in combined Sandbox mode');
+assert.ok(js.includes("g.bossDefeated||g.bossBrokenL<=0"), 'Boss defeat restores normal paddle movement and visibility');
+assert.ok(js.includes('function handleSandboxBallMiss(ball, side)'), 'All active Sandbox survival rules are processed together');
+assert.ok(js.includes("if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball))"), 'Sandbox Dodgeball keeps a hittable ball separate from its two dodgeballs');
+assert.ok(js.includes("if (modeActive(g, 'MULTI-BALL') && g.modeElapsedFrames >= g.nextMultiSpawnFrame)" ) && js.includes("if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame)"), 'Multi-Ball and Dodgeball timers can both run cumulatively');
 
 console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, and local two-player Gun Mode controls, Sandbox XP exclusion, and responsive target buttons.');
