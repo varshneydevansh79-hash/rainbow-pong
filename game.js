@@ -641,7 +641,7 @@
     channel.on('broadcast', { event: 'sandbox-choice-resolved' }, ({ payload }) => {
       if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
     });
-    channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&app.game?.mode==='GUN MODE')gunShoot('RIGHT'); });
+    channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&modeActive(app.game, 'GUN MODE'))gunShoot('RIGHT'); });
 
     channel.on('broadcast', { event: 'flap' }, ({ payload }) => {
       if (
@@ -1222,7 +1222,7 @@
     g.balls = [];
     g.gunHeartsL=g.gunHeartsR=5; g.gunBullets=[]; g.gunPowerups=[]; g.gunEffects=[]; g.gunCooldownL=g.gunCooldownR=0; g.gunHeldL=g.gunHeldR=null; g.gunHeldShotsL=g.gunHeldShotsR=0; g.gunHeldExpireL=g.gunHeldExpireR=0; g.gunShieldL=g.gunShieldR=0; g.gunBrokenL=g.gunBrokenR=0; g.gunNextSpawnFrame=10*FPS;
     g.boss=null;g.bossDeath=null;g.bossBullets=[];g.bossDefeated=false;g.bossHeartsL=g.bossHeartsR=3;g.bossBrokenL=g.bossBrokenR=0;g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
-    if(g.mode==='BOSS BATTLE'){
+    if(modeActive(g, 'BOSS BATTLE')){
       const ranges={BEGINNER:[60,63],NOVICE:[64,66],INTERMEDIATE:[67,69],ADVANCED:[70,72],ELITE:[73,75]};
       const [lo,hi]=ranges[app.botDifficulty]||ranges.INTERMEDIATE;
       g.boss={x:W/2,y:H/2,hp:Math.floor(rand(lo,hi+1)),maxHp:0,motionFrame:0,shootTimer:95,erraticTarget:H/2,erraticChange:0,glow:0};
@@ -1303,7 +1303,7 @@
 
 
   function gunShoot(side) {
-    const g=app.game;if(!g||g.mode!=='GUN MODE'||g.countdown>0)return;
+    const g=app.game;if(!g||!modeActive(g, 'GUN MODE')||g.countdown>0)return;
     const left=side==='LEFT',cd=left?'gunCooldownL':'gunCooldownR',held=left?'gunHeldL':'gunHeldR',broken=left?'gunBrokenL':'gunBrokenR';
     const shotsKey=left?'gunHeldShotsL':'gunHeldShotsR',expireKey=left?'gunHeldExpireL':'gunHeldExpireR';
     if(g[broken]>0)return;
@@ -1326,7 +1326,7 @@
       g[cd]=5*FPS;
     }
   }
-  function requestGunShoot(side){if(!app.game||app.game.mode!=='GUN MODE')return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
+  function requestGunShoot(side){if(!app.game||!modeActive(app.game, 'GUN MODE'))return;if(app.room&&!app.isHost)app.roomChannel?.send({type:'broadcast',event:'gun-fire',payload:{playerId:app.user?.id}});else gunShoot(side);}
   function giveGunPower(type,side){const g=app.game;if(type==='REVIVE'){const k=side==='LEFT'?'gunHeartsL':'gunHeartsR';g[k]=Math.min(5,g[k]+1);}else{const k=side==='LEFT'?'gunHeldL':'gunHeldR',ek=side==='LEFT'?'gunHeldExpireL':'gunHeldExpireR';if(!g[k]){g[k]=type;g[ek]=type==='SHIELD'?3*FPS:type==='DOUBLE'?10*FPS:type==='TRIPLE'?15*FPS:0;g[side==='LEFT'?'gunHeldShotsL':'gunHeldShotsR']=type==='DOUBLE'?2:type==='TRIPLE'?3:0;}}}
   function spawnGunPower(){const g=app.game;if(g.gunPowerups.length>=2)return;const types=g.gunHeartsL+g.gunHeartsR<=3?['DOUBLE','TRIPLE','SHIELD','REVIVE']:['DOUBLE','TRIPLE','SHIELD'];let x=W/2,y=H/2;for(let i=0;i<60;i++){x=rand(100,W-100);y=rand(65,H-65);if(g.balls.every(b=>Math.hypot(x-b.x-g.ballSize/2,y-b.y-g.ballSize/2)>85))break;}g.gunPowerups.push({x,y,type:choice(types),r:19});}
   function clearGunPowerup(side){const g=app.game;if(!g)return;const suffix=side==='LEFT'?'L':'R';g['gunHeld'+suffix]=null;g['gunHeldShots'+suffix]=0;g['gunHeldExpire'+suffix]=0;}
@@ -1338,7 +1338,7 @@
     if(g[hk]<=0)point(left?1:-1);
   }
   function updateBossMode(){
-    const g=app.game;if(!g||g.mode!=='BOSS BATTLE'||g.bossDefeated||!g.boss)return;
+    const g=app.game;if(!g||!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||!g.boss)return;
     const boss=g.boss,bot=BOT_DIFFICULTIES[app.botDifficulty]||BOT_DIFFICULTIES.INTERMEDIATE;
     boss.motionFrame++;boss.glow=(boss.glow||0)+.08;
     const cycle=boss.motionFrame%300;
@@ -1559,7 +1559,7 @@
   function movePaddles() {
     const g = app.game;
     if (modeActive(g, 'CIRCULAR MODE')) { moveCircularPaddles(); return; }
-    if(g.mode==='BOSS BATTLE'){
+    if(modeActive(g, 'BOSS BATTLE')){
       g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
       const move=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'bossBrokenL':'bossBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){move('LEFT',app.localInput);move('RIGHT',app.remoteInput);}
@@ -1635,7 +1635,7 @@
       }
       g.leftY=clamp(g.leftY,0,H-g.paddleH);g.rightY=clamp(g.rightY,0,H-g.paddleH);return;
     }
-    if(g.mode==='GUN MODE'){
+    if(modeActive(g, 'GUN MODE')){
       const mv=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'gunBrokenL':'gunBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){mv('LEFT',app.localInput);mv('RIGHT',app.remoteInput);}
       else if(app.room&&!app.isHost)mv('RIGHT',app.localInput);
@@ -1800,7 +1800,7 @@
           if (canReact) targetY = clamp(safe + rand(-bot.error*.25, bot.error*.25), 0, H-rightH);
         }
       }
-      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated){
+      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated){
         const threats=g.bossBullets.filter(b=>b.side==='RIGHT'&&b.vx<0&&b.x>40)
           .map(b=>({frames:Math.max(0,(b.x-39)/Math.max(.1,-b.vx)),y:b.y+b.vy*Math.max(0,(b.x-39)/Math.max(.1,-b.vx))}))
           .filter(t=>t.frames<=100).sort((a,b)=>a.frames-b.frames);
@@ -1982,7 +1982,7 @@
     const g = app.game;
     if (!g) return;
     const centerX = side === 'LEFT' ? W / 4 : W * 3 / 4;
-    const heartX = g.mode==='BOSS BATTLE' ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
+    const heartX = modeActive(g, 'BOSS BATTLE') ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
     g.lifeBreaks ||= [];
     g.lifeBreaks.push({
       x: heartX,
@@ -2036,7 +2036,7 @@
   function point(direction) {
     const g = app.game;
 
-    if(g.mode==='GUN MODE') clearGunPowerup(direction===1?'LEFT':'RIGHT');
+    if(modeActive(g, 'GUN MODE')) clearGunPowerup(direction===1?'LEFT':'RIGHT');
 
     if (direction === 1) g.scoreR++;
     else g.scoreL++;
@@ -2178,7 +2178,7 @@
 
       b.x += b.vx;
       b.y += b.vy;
-      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated&&g.boss){
+      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated&&g.boss){
         const cx=b.x+g.ballSize/2,cy=b.y+g.ballSize/2;
         const region=getBossHitRegion(cx,cy,g.boss);
         if(region&&!b.bossInside){
@@ -2352,7 +2352,7 @@
       if (crossedLeft) {
         const t = (oldX - leftPlane) / (oldX - b.x);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((g.mode!=='GUN MODE'||g.gunBrokenL<=0) && (g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
+        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenL<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
           b.y = impactY;
           if (modeActive(g, 'SHATTER PONG')) shatterPaddle('LEFT', impactY + g.ballSize / 2);
           bounce(b, g.leftY, 1, 'left');
@@ -2364,7 +2364,7 @@
       if (crossedRight) {
         const t = (rightPlane - oldX) / (b.x - oldX);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((g.mode!=='GUN MODE'||g.gunBrokenR<=0) && (g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
+        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenR<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
           b.y = impactY;
           if (modeActive(g, 'SHATTER PONG')) shatterPaddle('RIGHT', impactY + g.ballSize / 2);
           bounce(b, g.rightY, -1, 'right');
@@ -2584,8 +2584,8 @@
       }
       // Run Gun Mode projectile collisions after the ball has moved, using both
       // objects' actual previous/current positions rather than predicted velocity.
-      if(g.mode==='GUN MODE') updateGunMode();
-      if(g.mode==='BOSS BATTLE'&&!g.bossDefeated)updateBossMode();
+      if(modeActive(g, 'GUN MODE')) updateGunMode();
+      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated)updateBossMode();
     }
 
     draw();
@@ -2776,8 +2776,8 @@
 
     ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
-    if(g.mode==='AIR HOCKEY'){drawAirHockeyTable();return;}
-    if(g.mode==='CIRCULAR MODE'){drawCircularMode();return;}
+    if(modeActive(g, 'AIR HOCKEY')){drawAirHockeyTable();return;}
+    if(modeActive(g, 'CIRCULAR MODE')){drawCircularMode();return;}
 
     ctx.strokeStyle = '#2a2a2a';
     ctx.lineWidth = 3;
@@ -2850,7 +2850,7 @@
       drawLifePair(W / 4, 88, g.dodgeLivesL);
       drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
     }
-    if(g.mode==='BOSS BATTLE'&&!g.bossDefeated){
+    if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated){
       for(let i=0;i<3;i++){drawHeart(W/4+(i-1)*34,88,g.bossHeartsL>i);drawHeart(W*3/4+(i-1)*34,88,g.bossHeartsR>i);}
     }
 
@@ -2860,12 +2860,12 @@
       drawFlappyWings(25, g.leftY, g.paddleH, 'left', g.leftWing, 0);
       drawFlappyWings(W - 25 - PW, g.rightY, g.paddleH, 'right', g.rightWing, .66);
     }
-    if(g.mode==='GUN MODE') drawGunOverlay();
+    if(modeActive(g, 'GUN MODE')) drawGunOverlay();
     else {
-      if(g.mode!=='BOSS BATTLE'||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
-      if(g.mode!=='BOSS BATTLE'||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
+      if(!modeActive(g, 'BOSS BATTLE')||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
+      if(!modeActive(g, 'BOSS BATTLE')||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
     }
-    if(g.mode==='BOSS BATTLE'||g.bossDeath)drawBossBattleOverlay();
+    if(modeActive(g, 'BOSS BATTLE')||g.bossDeath)drawBossBattleOverlay();
     (g.shatterPieces || []).forEach(piece => {
       const progress = piece.age / 45;
       ctx.save();
@@ -3160,7 +3160,7 @@
       (k === ' ' || k === 'arrowup' || k === 'w') &&
       down &&
       !wasDown &&
-      app.game?.mode === 'FLAPPY BIRD'
+      modeActive(app.game, 'FLAPPY BIRD')
     ) {
       if (app.room && !app.isHost) flap('right');
       else if (!app.room && app.playerCount === 2 && (k === 'arrowup' || k === 'arrowdown')) flap('right');
@@ -3175,7 +3175,7 @@
       e.preventDefault();
     }
 
-    if (!e.repeat && app.game?.mode === 'GUN MODE') {
+    if (!e.repeat && modeActive(app.game, 'GUN MODE')) {
       if (e.key === ' ') requestGunShoot(app.room && !app.isHost ? 'RIGHT' : 'LEFT');
       else if (e.key === 'Enter' && !app.room && app.playerCount === 2) requestGunShoot('RIGHT');
     }
@@ -3211,8 +3211,8 @@
     const rect = ui.canvas.getBoundingClientRect();
     const clickedRight = app.playerCount === 2 && e.clientX >= rect.left + rect.width / 2;
     const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
-    if (app.game?.mode === 'GUN MODE') requestGunShoot(side);
-    else if (app.game?.mode === 'FLAPPY BIRD') flap(side.toLowerCase());
+    if (modeActive(app.game, 'GUN MODE')) requestGunShoot(side);
+    else if (modeActive(app.game, 'FLAPPY BIRD')) flap(side.toLowerCase());
   });
 
   ui.canvas.addEventListener('touchstart', e => {
@@ -3223,8 +3223,8 @@
       const touchX = e.touches[0].clientX;
       const clickedRight = app.playerCount === 2 && touchX >= r.left + r.width / 2;
       const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
-      if (app.game?.mode === 'GUN MODE') requestGunShoot(side);
-      else if (app.game?.mode === 'FLAPPY BIRD') flap(side.toLowerCase());
+      if (modeActive(app.game, 'GUN MODE')) requestGunShoot(side);
+      else if (modeActive(app.game, 'FLAPPY BIRD')) flap(side.toLowerCase());
       else {
         app.mouseX = (touchX - r.left) * W / r.width;
         app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
@@ -3234,7 +3234,7 @@
   }, { passive: false });
 
   ui.canvas.addEventListener('touchmove', e => {
-    if (e.touches[0] && app.game?.mode !== 'FLAPPY BIRD') {
+    if (e.touches[0] && !modeActive(app.game, 'FLAPPY BIRD')) {
       const r = ui.canvas.getBoundingClientRect();
       app.mouseX=(e.touches[0].clientX-r.left)*W/r.width;
       app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
