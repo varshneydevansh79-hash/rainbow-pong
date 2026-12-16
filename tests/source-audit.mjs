@@ -26,6 +26,7 @@ assert.equal(new Set(modes).size, modes.length, 'Chaos mode list contains duplic
 assert.match(js, /normalizedMode === 'sandbox'\s*\?\s*'SANDBOX'/, 'Online guest mode mapping must preserve Sandbox Arena');
 assert.match(js, /g\.scoreL >= \(g\.targetScore \|\| WIN\)/, 'Host scoring must use the selected match target');
 assert.match(js, /g\.scoreL >= \(g\.targetScore \|\| WIN\) \? 'left' : 'right'/, 'XP winner settlement must use the selected match target');
+assert.match(js, /: payload\.scoreR >= targetScore/, 'Online guest must be declared winner when the right side reaches the target');
 assert.match(js, /document\.querySelectorAll\('#app > \.screen'\)/, 'Screen navigation must hide every top-level screen before showing one');
 assert.match(js, /k === 'p' \|\| k === 'escape'\) && down && !wasDown/, 'Pause hotkey must ignore repeated keydown events');
 assert.match(js, /e\.key === 'Enter'.*app\.playerCount === 2/, 'Local Player 2 must have a Gun Mode keyboard fire control');
