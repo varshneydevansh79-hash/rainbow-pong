@@ -29,6 +29,12 @@ assert.match(js, /document\.querySelectorAll\('#app > \.screen'\)/, 'Screen navi
 assert.match(js, /k === 'p' \|\| k === 'escape'\) && down && !wasDown/, 'Pause hotkey must ignore repeated keydown events');
 assert.match(js, /e\.key === 'Enter'.*app\.playerCount === 2/, 'Local Player 2 must have a Gun Mode keyboard fire control');
 assert.match(js, /clickedRight.*app\.playerCount === 2/, 'Local two-player canvas firing must select the side that was clicked');
+assert.match(js, /if \(app\.game\?\.style === 'SANDBOX'\) return null/, 'Sandbox match settlement must never award or deduct XP');
+assert.match(js, /const sandbox = app\.game\.style === 'SANDBOX';[\s\S]*?if \(!sandbox\) \{[\s\S]*?rainbow_pong_settle_pvp/, 'Sandbox disconnect forfeits must not settle XP');
+assert.match(js, /if \(app\.game\.style !== 'SANDBOX'\) refreshProgress\(\)/, 'Sandbox match completion must not trigger progression refresh');
+assert.match(js, /font: 800 clamp\(10px, 1\.1vw, 14px\) \/ 1\.25 var\(--font-display\)/, 'Sandbox target buttons must use responsive text sizing');
+assert.match(js, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandbox target labels must wrap instead of overlapping');
 
 
-console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, and local two-player Gun Mode controls.');
+
+console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, and local two-player Gun Mode controls, Sandbox XP exclusion, and responsive target buttons.');
