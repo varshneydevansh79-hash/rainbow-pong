@@ -1,0 +1,18 @@
+name: Validate Rainbow Pong
+on:
+  push:
+    branches: [main, sandbox-arena-audit]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: node --check game.js
+      - name: Run source integrity checks
+        run: node tests/source-audit.mjs
