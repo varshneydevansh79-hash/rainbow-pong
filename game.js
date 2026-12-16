@@ -1269,7 +1269,7 @@
       let ox = 0;
       let oy = 0;
 
-      if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball)) {
+      if (modeActive(g, 'DODGEBALL')) {
         dir = i < 2 ? 1 : -1;
         ox = (i % 2 === 0 ? -1 : 1) * 75;
         oy = (i - 1.5) * 42;
@@ -2285,7 +2285,7 @@
         }
       }
 
-      if (modeActive(g, 'DODGEBALL')) {
+      if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball)) {
         if (b.fadeOut) {
           b.alpha = Math.max(0, (b.alpha ?? 1) - 1 / 30);
           if (b.alpha <= 0) g.balls = g.balls.filter(ball => ball !== b);
