@@ -13,7 +13,8 @@ for (const match of js.matchAll(/byId\('([^']+)'\)/g)) {
   const hasFallback =
     (id === 'gameCanvas' && /byId\('game-canvas'\)\s*\|\|\s*byId\('gameCanvas'\)/.test(js)) ||
     (id === 'nickname-input' && /byId\('nickname-input'\)\s*\|\|\s*byId\('nickname'\)/.test(js)) ||
-    (id === 'room-code-input' && /byId\('join-code-input'\)\s*\|\|\s*byId\('room-code-input'\)/.test(js));
+    (id === 'room-code-input' && /byId\('join-code-input'\)\s*\|\|\s*byId\('room-code-input'\)/.test(js)) ||
+    (id === 'sandbox-ball-size-slider' && /slider\.id\s*=\s*'sandbox-ball-size-slider'/.test(js));
   assert.ok(ids.includes(id) || hasFallback, 'Missing HTML element referenced by JS: ' + id);
 }
 
