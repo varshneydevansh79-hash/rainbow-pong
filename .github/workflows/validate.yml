@@ -1,7 +1,7 @@
 name: Validate Rainbow Pong
 on:
   push:
-    branches: [main, sandbox-arena-audit]
+    branches: [main, sandbox-arena-audit, sandbox-arena-feature]
   pull_request:
     branches: [main]
 jobs:
