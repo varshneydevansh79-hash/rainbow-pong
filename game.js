@@ -677,7 +677,10 @@
         show(ui.over);
         setText(ui.overTitle, payload.title);
         const targetScore = app.game?.targetScore || WIN;
-        const isWin = payload.forfeit ? payload.winnerId === app.user?.id : payload.scoreL >= targetScore;
+        // The host always controls the left paddle; the guest controls the right.
+        const isWin = payload.forfeit
+          ? payload.winnerId === app.user?.id
+          : payload.scoreR >= targetScore;
         if (payload.forfeit) setText(ui.overTitle, isWin ? 'OPPONENT FORFEITED — YOU WIN!' : 'YOU FORFEITED — OPPONENT WINS!');
         const myXpDelta = app.game.style === 'SANDBOX' ? undefined : (payload.xpResult ? (app.user?.id === payload.xpResult.winner_id ? payload.xpResult.winner_delta : payload.xpResult.loser_delta) : undefined);
         const resultText = payload.forfeit ? (isWin ? 'OPPONENT FORFEITED — YOU WIN!' : 'YOU FORFEITED THE MATCH.') : (isWin ? 'Dominant performance on the left side!' : 'Clutch victory on the right side!');
