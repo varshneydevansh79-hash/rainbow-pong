@@ -1579,7 +1579,7 @@
   function movePaddles() {
     const g = app.game;
     if (modeActive(g, 'CIRCULAR MODE')) { moveCircularPaddles(); return; }
-    if(modeActive(g, 'BOSS BATTLE')){
+    if(modeActive(g, 'BOSS BATTLE') && !g.bossDefeated){
       g.bossPrevLeftY=g.leftY;g.bossPrevRightY=g.rightY;
       const move=(side,input)=>{const y=side==='LEFT'?'leftY':'rightY',broken=side==='LEFT'?'bossBrokenL':'bossBrokenR';if(g[broken]>0)return;g[y]=clamp(g[y]+((input.down?1:0)-(input.up?1:0))*PADDLE_SPEED,0,H-g.paddleH);};
       if(app.room&&app.isHost){move('LEFT',app.localInput);move('RIGHT',app.remoteInput);}
