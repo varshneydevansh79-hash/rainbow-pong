@@ -55,6 +55,7 @@ assert.ok(js.includes('function showSandboxModeSettings(mode)'), 'Speed Ball and
 assert.ok(js.includes("zoneCount: settings.zoneCount === 1 ? 1 : 2"), 'Speed Ball supports one large or two small boost circles');
 assert.ok(js.includes("sandboxBigBallSize = clamp(Number(g.sandboxSettings?.['BIG BALLS']?.ballSize || PH), 30, 110)"), 'Big Balls supports a bounded ball-size setting');
 assert.ok(js.includes('applyBossDamage(4)'), 'Gun bullets deal four damage to the Boss in combined Sandbox mode');
+assert.ok(js.includes("g.bossDefeated||g.bossBrokenL<=0"), 'Boss defeat restores normal paddle movement and visibility');
 assert.ok(js.includes('function handleSandboxBallMiss(ball, side)'), 'All active Sandbox survival rules are processed together');
 assert.ok(js.includes("if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball))"), 'Sandbox Dodgeball keeps a hittable ball separate from its two dodgeballs');
 assert.ok(js.includes("if (modeActive(g, 'MULTI-BALL') && g.modeElapsedFrames >= g.nextMultiSpawnFrame)" ) && js.includes("if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame)"), 'Multi-Ball and Dodgeball timers can both run cumulatively');
