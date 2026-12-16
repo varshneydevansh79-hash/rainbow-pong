@@ -2188,6 +2188,26 @@
     return null;
   }
 
+  function handleSandboxBallMiss(ball, side) {
+    const g = app.game, left = side === 'LEFT', direction = left ? 1 : -1;
+    let hasLifeRule = false, bossLivesActive = modeActive(g, 'BOSS BATTLE') && !g.bossDefeated;
+    if (bossLivesActive) { const key = left ? 'bossHeartsL' : 'bossHeartsR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if (modeActive(g, 'GUN MODE')) { clearGunPowerup(side); const key = left ? 'gunHeartsL' : 'gunHeartsR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if (modeActive(g, 'MULTI-BALL')) { const key = left ? 'multiLivesL' : 'multiLivesR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if (modeActive(g, 'DONT HIT JUICE')) { const key = left ? 'juiceLivesL' : 'juiceLivesR'; g[key] = Math.max(0, g[key] - 1); loseLife(side, g[key]); hasLifeRule = true; }
+    if ((bossLivesActive && (left ? g.bossHeartsL : g.bossHeartsR) <= 0) || (modeActive(g, 'GUN MODE') && (left ? g.gunHeartsL : g.gunHeartsR) <= 0) || (modeActive(g, 'MULTI-BALL') && (left ? g.multiLivesL : g.multiLivesR) <= 0) || (modeActive(g, 'DONT HIT JUICE') && (left ? g.juiceLivesL : g.juiceLivesR) <= 0)) { point(direction); return; }
+    if (modeActive(g, 'MULTI-BALL')) {
+      g.balls = g.balls.filter(item => item !== ball);
+      const replacement = createTimedBall(left ? 1 : -1, rand(-45, 45)); replacement.extra = false; g.balls.push(replacement);
+      g.nextMultiSpawnFrame = g.modeElapsedFrames + 30 * FPS;
+    } else if (hasLifeRule) {
+      respawn(ball, left ? 1 : -1);
+      g.countdown = bossLivesActive ? 60 : modeActive(g, 'DONT HIT JUICE') ? 90 : 0;
+    } else {
+      point(direction);
+    }
+  }
+
   function updateBalls() {
     const g = app.game;
     if (modeActive(g, 'CIRCULAR MODE')) { updateCircularBalls(); return; }
@@ -2375,7 +2395,7 @@
       if (crossedLeft) {
         const t = (oldX - leftPlane) / (oldX - b.x);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenL<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
+        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenL<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
           b.y = impactY;
           if (modeActive(g, 'SHATTER PONG')) shatterPaddle('LEFT', impactY + g.ballSize / 2);
           bounce(b, g.leftY, 1, 'left');
@@ -2387,7 +2407,7 @@
       if (crossedRight) {
         const t = (rightPlane - oldX) / (b.x - oldX);
         const impactY = oldY + (b.y - oldY) * t;
-        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenR<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
+        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenR<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
           b.y = impactY;
           if (modeActive(g, 'SHATTER PONG')) shatterPaddle('RIGHT', impactY + g.ballSize / 2);
           bounce(b, g.rightY, -1, 'right');
@@ -2397,6 +2417,7 @@
       }
 
       if (b.x + g.ballSize < 0) {
+        if (g.style === 'SANDBOX') { handleSandboxBallMiss(b, 'LEFT'); continue; }
         if (modeActive(g, 'BOSS BATTLE')) {
           g.bossHeartsL = Math.max(0, g.bossHeartsL - 1);
           loseLife('LEFT', g.bossHeartsL);
@@ -2442,6 +2463,7 @@
         }
 
       } else if (b.x > W) {
+        if (g.style === 'SANDBOX') { handleSandboxBallMiss(b, 'RIGHT'); continue; }
         if (modeActive(g, 'BOSS BATTLE')) {
           g.bossHeartsR = Math.max(0, g.bossHeartsR - 1);
           loseLife('RIGHT', g.bossHeartsR);
