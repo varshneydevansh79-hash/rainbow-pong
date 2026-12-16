@@ -636,7 +636,7 @@
       if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending) { app.game.sandboxChoiceOptions = (payload?.options || []).filter(mode => SANDBOX_MODES.includes(mode)); app.game.sandboxChoiceSide = 'RIGHT'; app.game.sandboxChoiceExpiresAt = payload?.expiresAt || Date.now() + 5000; renderSandboxChoice(); }
     });
     channel.on('broadcast', { event: 'sandbox-choice-select' }, ({ payload }) => {
-      if (app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && payload?.playerId !== app.user?.id) resolveSandboxChoice(payload?.mode);
+      if (app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && payload?.playerId !== app.user?.id) resolveSandboxChoice(payload?.mode, payload?.settings || {});
     });
     channel.on('broadcast', { event: 'sandbox-choice-resolved' }, ({ payload }) => {
       if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
@@ -1098,6 +1098,8 @@
       activeModes: [],
       sandboxChoicePending: false,
       sandboxChoiceOptions: [],
+      sandboxSettings: {},
+      sandboxPendingMode: null,
       sandboxChoiceSide: null,
       sandboxChoiceExpiresAt: 0,
       sandboxChoiceTimer: null,
@@ -1204,10 +1206,11 @@
     g.roundBaseSpeed = roundBallSpeed;
     g.speedRampMultiplier = 1;
 
-    g.paddleH = modeActive(g, 'BIG BALLS') ? BALL : (modeActive(g, 'SHATTER PONG') ? Math.round(H * 0.85) : PH);
+    const sandboxBigBallSize = clamp(Number(g.sandboxSettings?.['BIG BALLS']?.ballSize || PH), 30, 110);
+    g.paddleH = modeActive(g, 'BIG BALLS') ? Math.round(PH * BALL / sandboxBigBallSize) : (modeActive(g, 'SHATTER PONG') ? Math.round(H * 0.85) : PH);
     g.leftPaddleH = g.rightPaddleH = g.paddleH;
     g.shatterPieces = [];
-    g.ballSize = modeActive(g, 'BIG BALLS') ? PH : BALL;
+    g.ballSize = modeActive(g, 'BIG BALLS') ? sandboxBigBallSize : BALL;
     if (modeActive(g, 'AIR HOCKEY')) {
       g.airGoalsL = 0; g.airGoalsR = 0;
       g.strikers = { left: { x: 105, y: H/2, vx: 0, vy: 0 }, right: { x: W-105, y: H/2, vx: 0, vy: 0 } };
@@ -1258,7 +1261,7 @@
       ];
     }
 
-    if (modeActive(g, 'SPEED BALL')) g.boosts = makeZones(2);
+    if (modeActive(g, 'SPEED BALL')) g.boosts = makeZones(Number(g.sandboxSettings?.['SPEED BALL']?.zoneCount || 2));
 
     const count =
       (modeActive(g, 'DODGEBALL') ? (g.style === 'SANDBOX' ? 3 : 4) : 1) +
@@ -2134,7 +2137,33 @@
     });
   }
 
-  function resolveSandboxChoice(mode) {
+  function showSandboxModeSettings(mode) {
+    const g = app.game, options = byId('sandbox-choice-options'), panel = byId('sandbox-choice-settings');
+    if (!g || !panel) return;
+    g.sandboxPendingMode = mode; panel.replaceChildren(); panel.classList.remove('hidden'); options.replaceChildren();
+    const title = document.createElement('p'); title.textContent = mode === 'SPEED BALL' ? 'Choose your speed zones' : 'Adjust the ball size'; panel.appendChild(title);
+    if (mode === 'SPEED BALL') {
+      const row = document.createElement('div'); row.className = 'sandbox-setting-row';
+      [[1,'ONE BIG CIRCLE'],[2,'TWO SMALL CIRCLES']].forEach(([count,label]) => { const b=document.createElement('button');b.className='sandbox-setting-button';b.type='button';b.textContent=label;b.dataset.zoneCount=String(count);row.appendChild(b); }); panel.appendChild(row);
+    } else {
+      const label=document.createElement('label');label.textContent='Ball size: 90';label.id='sandbox-ball-size-label';
+      const slider=document.createElement('input');slider.type='range';slider.min='30';slider.max='110';slider.step='5';slider.value=String(g.sandboxSettings?.['BIG BALLS']?.ballSize||PH);slider.className='sandbox-size-slider';slider.id='sandbox-ball-size-slider';
+      slider.addEventListener('input',()=>{label.textContent='Ball size: '+slider.value;});panel.append(label,slider);
+      const apply=document.createElement('button');apply.type='button';apply.className='sandbox-setting-apply';apply.dataset.applySettings='true';apply.textContent='APPLY';panel.appendChild(apply);
+    }
+  }
+
+  function submitSandboxModeChoice(mode, settings) {
+    const g = app.game; if (!g) return;
+    g.sandboxPendingSettings = settings || {};
+    if (app.room && !app.isHost && g.sandboxChoiceSide === 'RIGHT') {
+      app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-select', payload: { playerId: app.user?.id, mode, settings: g.sandboxPendingSettings } });
+      byId('sandbox-choice-options')?.replaceChildren(); byId('sandbox-choice-settings')?.classList.add('hidden');
+      byId('sandbox-choice-message').textContent = 'Choice submitted. Waiting for the next round…';
+    } else resolveSandboxChoice(mode, settings);
+  }
+
+  function resolveSandboxChoice(mode, settings = {}) {
     const g = app.game;
     if (!g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) return;
     const remaining = sandboxRemainingModes();
@@ -2143,6 +2172,8 @@
     clearInterval(g.sandboxChoiceInterval); g.sandboxChoiceInterval = null;
     if (!selected) { g.sandboxChoicePending = false; g.paused = false; setupRound(g.pendingServeDirection || 1); return; }
     g.activeModes.push(selected); g.recentModes.push(selected);
+    if (selected === 'SPEED BALL') g.sandboxSettings['SPEED BALL'] = { zoneCount: settings.zoneCount === 1 ? 1 : 2 };
+    if (selected === 'BIG BALLS') g.sandboxSettings['BIG BALLS'] = { ballSize: clamp(Number(settings.ballSize || PH), 30, 110) };
     g.sandboxChoicePending = false; g.sandboxChoiceOptions = []; g.sandboxChoiceExpiresAt = 0; g.paused = false;
     byId('sandbox-choice-overlay')?.classList.add('hidden');
     if (app.room && app.isHost) app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-resolved', payload: { mode: selected, activeModes: [...g.activeModes] } });
@@ -2998,6 +3029,7 @@
       mode: g.mode,
       targetScore: g.targetScore || WIN,
       activeModes: [...(g.activeModes || [])],
+      sandboxSettings: { ...(g.sandboxSettings || {}) },
       sandboxChoicePending: !!g.sandboxChoicePending, sandboxChoiceOptions: [...(g.sandboxChoiceOptions || [])], sandboxChoiceSide: g.sandboxChoiceSide || null, sandboxChoiceExpiresAt: g.sandboxChoiceExpiresAt || 0, pendingServeDirection: g.pendingServeDirection || 1,
       gunHeartsL:g.gunHeartsL,gunHeartsR:g.gunHeartsR,gunBullets:(g.gunBullets||[]).map(x=>({...x})),gunPowerups:(g.gunPowerups||[]).map(x=>({...x})),gunEffects:(g.gunEffects||[]).map(x=>({...x})),gunCooldownL:g.gunCooldownL,gunCooldownR:g.gunCooldownR,gunHeldL:g.gunHeldL,gunHeldR:g.gunHeldR,gunHeldShotsL:g.gunHeldShotsL,gunHeldShotsR:g.gunHeldShotsR,gunHeldExpireL:g.gunHeldExpireL,gunHeldExpireR:g.gunHeldExpireR,gunShieldL:g.gunShieldL,gunShieldR:g.gunShieldR,gunBrokenL:g.gunBrokenL,gunBrokenR:g.gunBrokenR,gunNextSpawnFrame:g.gunNextSpawnFrame,
       boss:g.boss?{...g.boss}:null,bossDeath:g.bossDeath?{...g.bossDeath,particles:g.bossDeath.particles.map(p=>({...p}))}:null,bossBullets:(g.bossBullets||[]).map(x=>({...x})),bossDefeated:g.bossDefeated,bossHeartsL:g.bossHeartsL,bossHeartsR:g.bossHeartsR,bossBrokenL:g.bossBrokenL,bossBrokenR:g.bossBrokenR,bossPrevLeftY:g.bossPrevLeftY,bossPrevRightY:g.bossPrevRightY,
@@ -3332,10 +3364,17 @@
     }
   });
 
+  byId('sandbox-choice-settings')?.addEventListener('click', event => {
+    const g = app.game; if (!g?.sandboxPendingMode) return;
+    const zoneButton = event.target.closest('button[data-zone-count]');
+    if (zoneButton) { submitSandboxModeChoice(g.sandboxPendingMode, { zoneCount: Number(zoneButton.dataset.zoneCount) }); return; }
+    if (event.target.closest('button[data-apply-settings]')) { submitSandboxModeChoice(g.sandboxPendingMode, { ballSize: Number(byId('sandbox-ball-size-slider')?.value || PH) }); }
+  });
+
   byId('sandbox-choice-options')?.addEventListener('click', event => {
     const button = event.target.closest('button[data-mode]'); if (!button || !app.game?.sandboxChoicePending) return;
     const mode = button.dataset.mode;
-    if (app.room && !app.isHost && app.game.sandboxChoiceSide === 'RIGHT') { app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-select', payload: { playerId: app.user?.id, mode } }); byId('sandbox-choice-options').replaceChildren(); byId('sandbox-choice-message').textContent = 'Choice submitted. Waiting for the next round…'; }
+    if (app.room && !app.isHost && app.game.sandboxChoiceSide === 'RIGHT') { app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-select', payload: { playerId: app.user?.id, mode, settings: app.game.sandboxPendingSettings || {} } }); byId('sandbox-choice-options').replaceChildren(); byId('sandbox-choice-message').textContent = 'Choice submitted. Waiting for the next round…'; }
     else resolveSandboxChoice(mode);
   });
   ui.sandboxBtn?.addEventListener('click', () => { show(ui.sandboxTarget); });
