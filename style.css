@@ -1643,3 +1643,84 @@ input {
 .sandbox-choice-timer{font-weight:800;color:var(--cyan)!important;letter-spacing:.06em}
 
 .sandbox-choice-settings{display:grid;gap:12px;margin-top:16px}.sandbox-choice-settings.hidden{display:none}.sandbox-setting-row{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}.sandbox-setting-button,.sandbox-setting-apply{min-height:46px;padding:10px 16px;border:1px solid rgba(255,255,255,.2);border-radius:10px;background:#302740;color:var(--text);font:800 12px var(--font-display);cursor:pointer}.sandbox-setting-apply{background:var(--cyan);color:#071820}.sandbox-size-slider{width:100%;accent-color:var(--cyan)}
+
+
+/* Fullscreen presentation: scale the unchanged 800x500 canvas to the space
+   available after the scoreboard, mode label, hint, and controls. */
+.game-screen:fullscreen {
+  display: grid;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  gap: 6px;
+  margin: 0;
+  padding: clamp(8px, 1.5vh, 18px) clamp(10px, 2vw, 24px);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: #171321;
+  box-shadow: none;
+  animation: none;
+}
+
+.game-screen:fullscreen::backdrop {
+  background: #171321;
+}
+
+.game-screen:fullscreen .game-header {
+  margin: 0 auto;
+  width: min(100%, 1200px);
+}
+
+.game-screen:fullscreen #mode-label {
+  margin: 0 auto;
+}
+
+.game-screen:fullscreen .arena-frame {
+  display: flex;
+  width: 100%;
+  max-width: none;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto;
+  padding: 5px;
+  overflow: hidden;
+}
+
+.game-screen:fullscreen .arena-frame #game-canvas {
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  flex: 0 1 auto;
+  object-fit: contain;
+}
+
+.game-screen:fullscreen #game-hint {
+  min-height: 0;
+  margin: 0;
+}
+
+.game-screen:fullscreen .game-controls {
+  margin: 0;
+  gap: 6px;
+}
+
+.game-screen:fullscreen .game-controls button {
+  min-height: 38px;
+  margin: 0;
+  padding: 8px 16px;
+}
+
+@media (max-height: 560px) {
+  .game-screen:fullscreen .game-header { margin-bottom: 0; }
+  .game-screen:fullscreen #score { font-size: 23px; }
+  .game-screen:fullscreen #mode-label { min-height: 24px; padding: 2px 9px; }
+  .game-screen:fullscreen .game-controls button { min-height: 32px; padding-block: 5px; }
+}
