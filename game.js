@@ -32,7 +32,27 @@
   const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
   const rand = (a, b) => Math.random() * (b - a) + a;
   const choice = a => a[Math.floor(Math.random() * a.length)];
-  const SANDBOX_MODES = MODES.filter(mode => !['AIR HOCKEY', 'CIRCULAR MODE'].includes(mode));
+  // Sandbox compatibility is defined by the eight approved four-mode combos.
+  // A candidate must be unused and pairwise compatible with every active mode.
+  const SANDBOX_COMBOS = [
+    ['MULTI-BALL', 'BIG BALLS', 'SPEED BALL', 'INVISIBLE WALL'],
+    ['GUN MODE', 'BOSS BATTLE', 'MULTI-BALL', 'SPEED BALL'],
+    ['SHATTER PONG', 'SPEED BALL', 'INVISIBLE WALL', 'DONT HIT JUICE'],
+    ['DODGEBALL', 'GUN MODE', 'SPEED BALL', 'INVISIBLE WALL'],
+    ['FLAPPY BIRD', 'MULTI-BALL', 'BIG BALLS', 'DONT HIT JUICE'],
+    ['BIG BALLS', 'GUN MODE', 'BOSS BATTLE', 'INVISIBLE WALL'],
+    ['SPEED BALL', 'MULTI-BALL', 'DODGEBALL', 'FLAPPY BIRD'],
+    ['BOSS BATTLE', 'GUN MODE', 'DONT HIT JUICE', 'BIG BALLS']
+  ];
+  const SANDBOX_MODES = [...new Set(SANDBOX_COMBOS.flat())];
+  const SANDBOX_COMPATIBILITY = new Map(SANDBOX_MODES.map(mode => [mode, new Set()]));
+  for (const combo of SANDBOX_COMBOS) {
+    for (const mode of combo) {
+      for (const partner of combo) {
+        if (mode !== partner) SANDBOX_COMPATIBILITY.get(mode).add(partner);
+      }
+    }
+  }
   const modeActive = (g, mode) => !!g && (g.style === 'SANDBOX' ? (g.activeModes || []).includes(mode) : g.mode === mode);
 
   function shuffle(items) {
@@ -2113,8 +2133,12 @@
   }
 
   function sandboxRemainingModes() {
-    const active = new Set(app.game?.activeModes || []);
-    return SANDBOX_MODES.filter(mode => !active.has(mode));
+    const active = [...new Set(app.game?.activeModes || [])];
+    const activeSet = new Set(active);
+    return SANDBOX_MODES.filter(mode =>
+      !activeSet.has(mode) &&
+      active.every(existing => SANDBOX_COMPATIBILITY.get(existing)?.has(mode))
+    );
   }
 
   function renderSandboxChoice() {
@@ -2167,7 +2191,9 @@
     const g = app.game;
     if (!g || g.style !== 'SANDBOX' || !g.sandboxChoicePending) return;
     const remaining = sandboxRemainingModes();
-    const selected = remaining.includes(mode) ? mode : choice(remaining);
+    const offered = (g.sandboxChoiceOptions || []).filter(option => remaining.includes(option));
+    const validChoices = offered.length ? offered : remaining;
+    const selected = validChoices.includes(mode) ? mode : (validChoices.length ? choice(validChoices) : null);
     clearTimeout(g.sandboxChoiceTimer); g.sandboxChoiceTimer = null;
     clearInterval(g.sandboxChoiceInterval); g.sandboxChoiceInterval = null;
     if (!selected) { g.sandboxChoicePending = false; g.paused = false; setupRound(g.pendingServeDirection || 1); return; }
@@ -2182,17 +2208,52 @@
   }
 
   function beginSandboxChoice(direction) {
-    const g = app.game; if (!g || g.style !== 'SANDBOX') return;
-    const remaining = sandboxRemainingModes(); if (!remaining.length) { setupRound(direction); return; }
+    const g = app.game;
+    if (!g || g.style !== 'SANDBOX') return;
+    const eligible = sandboxRemainingModes();
+    if (!eligible.length) {
+      g.sandboxChoicePending = false;
+      g.sandboxChoiceOptions = [];
+      g.paused = false;
+      setupRound(direction);
+      return;
+    }
+
     const scorer = direction === 1 ? 'RIGHT' : 'LEFT';
-    g.pendingServeDirection = direction; g.sandboxChoiceSide = scorer; g.sandboxChoicePending = true; g.paused = true; g.sandboxPendingMode = null; g.sandboxPendingSettings = {};
+    g.pendingServeDirection = direction;
+    g.sandboxChoiceSide = scorer;
+    g.sandboxChoicePending = true;
+    g.paused = true;
+    g.sandboxPendingMode = null;
+    g.sandboxPendingSettings = {};
     byId('sandbox-choice-settings')?.classList.add('hidden');
-    if (app.playerCount === 1 && scorer === 'RIGHT') { resolveSandboxChoice(choice(remaining)); return; }
-    g.sandboxChoiceOptions = shuffle(remaining).slice(0, 4); g.sandboxChoiceExpiresAt = Date.now() + 5000;
+
+    // Only two randomly selected eligible modes are ever offered.
+    g.sandboxChoiceOptions = shuffle(eligible).slice(0, 2);
+    g.sandboxChoiceExpiresAt = Date.now() + 5000;
+
+    // The computer chooses randomly from the same two options a human would see.
+    if (app.playerCount === 1 && scorer === 'RIGHT') {
+      resolveSandboxChoice(choice(g.sandboxChoiceOptions));
+      return;
+    }
+
     renderSandboxChoice();
-    if (app.room && app.isHost && scorer === 'RIGHT') app.roomChannel?.send({ type: 'broadcast', event: 'sandbox-choice-offer', payload: { options: g.sandboxChoiceOptions, side: scorer, expiresAt: g.sandboxChoiceExpiresAt } });
+    if (app.room && app.isHost && scorer === 'RIGHT') {
+      app.roomChannel?.send({
+        type: 'broadcast',
+        event: 'sandbox-choice-offer',
+        payload: { options: g.sandboxChoiceOptions, side: scorer, expiresAt: g.sandboxChoiceExpiresAt }
+      });
+    }
     if (app.room && !app.isHost && scorer === 'RIGHT') return;
-    g.sandboxChoiceTimer = setTimeout(() => { if (app.game?.sandboxChoicePending) resolveSandboxChoice(choice(sandboxRemainingModes())); }, 5000);
+
+    g.sandboxChoiceTimer = setTimeout(() => {
+      if (app.game?.sandboxChoicePending) {
+        const stillOffered = (app.game.sandboxChoiceOptions || []).filter(option => sandboxRemainingModes().includes(option));
+        resolveSandboxChoice(choice(stillOffered));
+      }
+    }, 5000);
   }
 
   function bossPointInPolygon(x,y,points){
