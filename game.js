@@ -2444,7 +2444,6 @@
           leftImpactY <= g.leftY + g.paddleH
         ) {
           g.dodgeLivesL--;
-          loseLife('LEFT', g.dodgeLivesL);
           fadeExtraDodgeballs();
           g.dodgeCoolL = 18;
           b.y = leftImpactY;
@@ -2463,7 +2462,6 @@
           rightImpactY <= g.rightY + g.paddleH
         ) {
           g.dodgeLivesR--;
-          loseLife('RIGHT', g.dodgeLivesR);
           fadeExtraDodgeballs();
           g.dodgeCoolR = 18;
           b.y = rightImpactY;
@@ -2986,10 +2984,6 @@
       drawLifePair(W * 3 / 4, 88, g.multiLivesR);
     }
 
-    if (modeActive(g, 'DODGEBALL')) {
-      drawLifePair(W / 4, 88, g.dodgeLivesL);
-      drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
-    }
     if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated){
       for(let i=0;i<3;i++){drawHeart(W/4+(i-1)*34,88,g.bossHeartsL>i);drawHeart(W*3/4+(i-1)*34,88,g.bossHeartsR>i);}
     }
