@@ -107,6 +107,7 @@
     continueBtn: byId('continue-button'),
     logoutBtn: byId('logout-button'),
     pauseBtn: byId('pause-button'),
+    fullscreenBtn: byId('fullscreen-button'),
     resumeBtn: byId('resume-button'),
     restartBtn: byId('restart-button'),
     pauseMenuBtn: byId('pause-menu-button'),
@@ -3516,6 +3517,34 @@
   });
   ui.difficultyBackBtn?.addEventListener('click', () => show(ui.home));
   ui.pauseBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { app.game.paused = true; ui.pausePanel.classList.remove('hidden'); } });
+
+  // Fullscreen changes only the presentation size. The canvas stays at its
+  // fixed 800x500 internal resolution, so physics and hit detection are unchanged.
+  async function toggleGameFullscreen() {
+    try {
+      if (document.fullscreenElement === ui.game) {
+        await document.exitFullscreen();
+      } else if (!document.fullscreenElement && ui.game?.requestFullscreen) {
+        await ui.game.requestFullscreen();
+      } else if (document.fullscreenElement && ui.game?.requestFullscreen) {
+        await document.exitFullscreen();
+        await ui.game.requestFullscreen();
+      }
+    } catch (error) {
+      console.warn('Rainbow Pong could not change fullscreen mode:', error);
+    }
+  }
+
+  function syncFullscreenButton() {
+    const active = document.fullscreenElement === ui.game;
+    if (ui.fullscreenBtn) {
+      ui.fullscreenBtn.textContent = active ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN';
+      ui.fullscreenBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+    }
+  }
+
+  ui.fullscreenBtn?.addEventListener('click', toggleGameFullscreen);
+  document.addEventListener('fullscreenchange', syncFullscreenButton);
   ui.resumeBtn?.addEventListener('click', () => { if (app.game) app.game.paused = false; ui.pausePanel.classList.add('hidden'); });
   ui.restartBtn?.addEventListener('click', () => { if (app.game && (!app.room || app.isHost)) { startMatch(app.gameMode); ui.pausePanel.classList.add('hidden'); } });
   ui.pauseMenuBtn?.addEventListener('click', () => { ui.pausePanel.classList.add('hidden'); goToMainMenu(); });
