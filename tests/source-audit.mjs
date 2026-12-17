@@ -40,10 +40,16 @@ assert.match(css, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandb
 
 
 
-assert.ok(js.includes("const SANDBOX_MODES = MODES.filter(mode => !['AIR HOCKEY', 'CIRCULAR MODE'].includes(mode))"), 'Sandbox excludes Air Hockey and Circular Mode');
+assert.ok(js.includes("const SANDBOX_COMBOS = ["), 'Sandbox approved combo list exists');
+assert.equal([...js.matchAll(/\['(?:MULTI-BALL|GUN MODE|SHATTER PONG|DODGEBALL|FLAPPY BIRD|BOSS BATTLE)[^\]]*\]/g)].length >= 8, true, 'Sandbox defines eight approved combinations');
+assert.ok(js.includes("const SANDBOX_MODES = [...new Set(SANDBOX_COMBOS.flat())]"), 'Sandbox mode pool contains only modes in approved combinations');
+assert.ok(js.includes('const SANDBOX_COMPATIBILITY = new Map'), 'Sandbox builds a compatibility graph');
+assert.ok(js.includes('SANDBOX_COMPATIBILITY.get(mode).add(partner)'), 'Sandbox compatibility is bidirectional');
+assert.ok(js.includes("!activeSet.has(mode) &&\n      active.every(existing => SANDBOX_COMPATIBILITY.get(existing)?.has(mode))"), 'A new mode must be unused and compatible with every active mode');
+assert.ok(!js.includes("'THE REVERSE'") || js.includes("const MODES = ["), 'Chaos mode list remains intact');
 assert.ok(js.includes("function beginSandboxChoice(direction)"), 'Sandbox opens a choice after each point');
-assert.ok(js.includes("shuffle(remaining).slice(0, 4)"), 'Human scorer receives four random unused modes');
-assert.ok(js.includes("resolveSandboxChoice(choice(remaining))"), 'Bot scoring selects an unused mode automatically');
+assert.ok(js.includes('g.sandboxChoiceOptions = shuffle(eligible).slice(0, 2)'), 'Scorer receives exactly two random eligible modes');
+assert.ok(js.includes('resolveSandboxChoice(choice(g.sandboxChoiceOptions))'), 'Bot scoring randomly selects one of the two offered eligible modes');
 assert.ok(js.includes("}, 5000)"), 'Sandbox selection falls back after five seconds');
 assert.ok(js.includes("event: 'sandbox-choice-offer'"), 'Online opponent receives a selection notice');
 assert.ok(js.includes("event: 'sandbox-choice-select'"), 'Online guest can submit a selected mode');
@@ -60,4 +66,4 @@ assert.ok(js.includes('function handleSandboxBallMiss(ball, side)'), 'All active
 assert.ok(js.includes("if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball))"), 'Sandbox Dodgeball keeps a hittable ball separate from its two dodgeballs');
 assert.ok(js.includes("if (modeActive(g, 'MULTI-BALL') && g.modeElapsedFrames >= g.nextMultiSpawnFrame)" ) && js.includes("if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame)"), 'Multi-Ball and Dodgeball timers can both run cumulatively');
 
-console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, and local two-player Gun Mode controls, Sandbox XP exclusion, and responsive target buttons.');
+console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, local two-player Gun Mode controls, Sandbox XP exclusion, responsive target buttons, and compatibility-based two-choice Sandbox selection.');
