@@ -3032,7 +3032,7 @@
       );
 
       ctx.fillStyle = modeActive(g, 'DODGEBALL')
-        ? '#39ff14'
+        ? (b.dodgeball ? '#39ff14' : '#ffffff')
         : rainbow(.33 + i * .12);
 
       ctx.fill();
