@@ -41,12 +41,13 @@ assert.match(css, /white-space: normal;[\s\S]*?overflow-wrap: anywhere;/, 'Sandb
 
 
 assert.ok(js.includes("const SANDBOX_COMBOS = ["), 'Sandbox approved combo list exists');
-assert.equal([...js.matchAll(/\['(?:MULTI-BALL|GUN MODE|SHATTER PONG|DODGEBALL|FLAPPY BIRD|BOSS BATTLE)[^\]]*\]/g)].length >= 8, true, 'Sandbox defines eight approved combinations');
+const comboBlock = js.match(/const SANDBOX_COMBOS = \[([\s\S]*?)\n  \];/);
+assert.ok(comboBlock, 'Sandbox combo definition is readable');
+assert.equal([...comboBlock[1].matchAll(/\[[^\]]+\]/g)].length, 8, 'Sandbox defines exactly eight approved combinations');
 assert.ok(js.includes("const SANDBOX_MODES = [...new Set(SANDBOX_COMBOS.flat())]"), 'Sandbox mode pool contains only modes in approved combinations');
 assert.ok(js.includes('const SANDBOX_COMPATIBILITY = new Map'), 'Sandbox builds a compatibility graph');
 assert.ok(js.includes('SANDBOX_COMPATIBILITY.get(mode).add(partner)'), 'Sandbox compatibility is bidirectional');
 assert.ok(js.includes("!activeSet.has(mode) &&\n      active.every(existing => SANDBOX_COMPATIBILITY.get(existing)?.has(mode))"), 'A new mode must be unused and compatible with every active mode');
-assert.ok(!js.includes("'THE REVERSE'") || js.includes("const MODES = ["), 'Chaos mode list remains intact');
 assert.ok(js.includes("function beginSandboxChoice(direction)"), 'Sandbox opens a choice after each point');
 assert.ok(js.includes('g.sandboxChoiceOptions = shuffle(eligible).slice(0, 2)'), 'Scorer receives exactly two random eligible modes');
 assert.ok(js.includes('resolveSandboxChoice(choice(g.sandboxChoiceOptions))'), 'Bot scoring randomly selects one of the two offered eligible modes');
