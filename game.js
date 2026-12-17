@@ -654,13 +654,13 @@
     });
 
     channel.on('broadcast', { event: 'sandbox-choice-offer' }, ({ payload }) => {
-      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending) { app.game.sandboxChoiceOptions = (payload?.options || []).filter(mode => SANDBOX_MODES.includes(mode)); app.game.sandboxChoiceSide = 'RIGHT'; app.game.sandboxChoiceExpiresAt = payload?.expiresAt || Date.now() + 5000; renderSandboxChoice(); }
+      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending) { app.game.sandboxChoiceOptions = (payload?.options || []).filter(mode => SANDBOX_MODES.includes(mode)); app.game.sandboxChoiceSide = 'RIGHT'; app.game.sandboxChoiceExpiresAt = payload?.expiresAt || Date.now() + 5000; startSandboxChoiceCountdown(app.game, false); renderSandboxChoice(); }
     });
     channel.on('broadcast', { event: 'sandbox-choice-select' }, ({ payload }) => {
       if (app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && payload?.playerId !== app.user?.id) resolveSandboxChoice(payload?.mode, payload?.settings || {});
     });
     channel.on('broadcast', { event: 'sandbox-choice-resolved' }, ({ payload }) => {
-      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.sandboxSettings = payload.sandboxSettings || app.game.sandboxSettings || {}; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
+      if (!app.isHost && app.game?.style === 'SANDBOX' && app.game.sandboxChoicePending && SANDBOX_MODES.includes(payload?.mode)) { clearTimeout(app.game.sandboxChoiceTimer); clearInterval(app.game.sandboxChoiceInterval); app.game.sandboxChoiceInterval = null; app.game.activeModes = payload.activeModes || [...app.game.activeModes, payload.mode]; app.game.sandboxSettings = payload.sandboxSettings || app.game.sandboxSettings || {}; app.game.mode = payload.mode; app.game.sandboxChoicePending = false; app.game.sandboxChoiceOptions = []; app.game.paused = false; byId('sandbox-choice-overlay')?.classList.add('hidden'); }
     });
     channel.on('broadcast', { event: 'gun-fire' }, ({payload}) => { if(app.isHost&&payload?.playerId!==app.user?.id&&modeActive(app.game, 'GUN MODE'))gunShoot('RIGHT'); });
 
@@ -2142,6 +2142,34 @@
     );
   }
 
+  function startSandboxChoiceCountdown(g, canAutoChoose) {
+    if (!g) return;
+    clearInterval(g.sandboxChoiceInterval);
+    g.sandboxChoiceCountdownValue = 5;
+    const timerLabel = byId('sandbox-choice-timer');
+    if (timerLabel) timerLabel.textContent = '5 seconds left';
+    let ticks = 0;
+    // Requested interval: 0.99999428 seconds (999.99428 ms).
+    g.sandboxChoiceInterval = setInterval(() => {
+      if (app.game !== g || !g.sandboxChoicePending) {
+        clearInterval(g.sandboxChoiceInterval);
+        g.sandboxChoiceInterval = null;
+        return;
+      }
+      ticks += 1;
+      g.sandboxChoiceCountdownValue = Math.max(0, 5 - ticks);
+      if (timerLabel) timerLabel.textContent = g.sandboxChoiceCountdownValue + ' seconds left';
+      if (ticks >= 5) {
+        clearInterval(g.sandboxChoiceInterval);
+        g.sandboxChoiceInterval = null;
+        if (canAutoChoose && g.sandboxChoicePending) {
+          const stillOffered = (g.sandboxChoiceOptions || []).filter(option => sandboxRemainingModes().includes(option));
+          resolveSandboxChoice(choice(stillOffered));
+        }
+      }
+    }, 999.99428);
+  }
+
   function renderSandboxChoice() {
     const g = app.game;
     const overlay = byId('sandbox-choice-overlay');
@@ -2152,7 +2180,7 @@
     overlay.classList.remove('hidden');
     const localChooser = !app.room ? (app.playerCount === 1 ? g.sandboxChoiceSide === 'LEFT' : true) : (app.isHost ? g.sandboxChoiceSide === 'LEFT' : g.sandboxChoiceSide === 'RIGHT');
     message.textContent = localChooser ? 'Choose one mode. The other player is waiting.' : 'Your opponent is choosing the next mode…';
-    if (timerLabel) timerLabel.textContent = Math.max(0, Math.ceil((g.sandboxChoiceExpiresAt - Date.now()) / 1000)) + ' seconds to choose';
+    if (timerLabel) timerLabel.textContent = (g.sandboxChoiceCountdownValue ?? 5) + ' seconds left';
     const optionKey = g.sandboxChoiceOptions.join('|');
     if (options.dataset.optionKey === optionKey) return;
     options.dataset.optionKey = optionKey;
@@ -2249,12 +2277,7 @@
     }
     if (app.room && !app.isHost && scorer === 'RIGHT') return;
 
-    g.sandboxChoiceTimer = setTimeout(() => {
-      if (app.game?.sandboxChoicePending) {
-        const stillOffered = (app.game.sandboxChoiceOptions || []).filter(option => sandboxRemainingModes().includes(option));
-        resolveSandboxChoice(choice(stillOffered));
-      }
-    }, 5000);
+    startSandboxChoiceCountdown(g, true);
   }
 
   function bossPointInPolygon(x,y,points){
