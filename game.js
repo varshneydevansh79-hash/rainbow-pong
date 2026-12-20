@@ -2386,6 +2386,31 @@
     }
   }
 
+  // Return the first time a moving ball's top-left corner enters a
+  // paddle rectangle expanded by the ball dimensions. This swept AABB test
+  // catches near-vertical approaches where the ball overlaps the paddle's
+  // horizontal span for several frames without crossing its front plane.
+  function sweptPaddleContact(oldX, oldY, newX, newY, left, top, right, bottom) {
+    const dx = newX - oldX, dy = newY - oldY;
+    let tMin = 0, tMax = 1;
+    for (const [origin, delta, min, max] of [
+      [oldX, dx, left, right],
+      [oldY, dy, top, bottom]
+    ]) {
+      if (Math.abs(delta) < 1e-9) {
+        if (origin < min || origin > max) return null;
+        continue;
+      }
+      let t1 = (min - origin) / delta;
+      let t2 = (max - origin) / delta;
+      if (t1 > t2) [t1, t2] = [t2, t1];
+      tMin = Math.max(tMin, t1);
+      tMax = Math.min(tMax, t2);
+      if (tMin > tMax) return null;
+    }
+    return tMin >= 0 && tMin <= 1 ? tMin : null;
+  }
+
   function updateBalls() {
     const g = app.game;
     if (modeActive(g, 'CIRCULAR MODE')) { updateCircularBalls(); return; }
@@ -2573,31 +2598,41 @@
         continue;
       }
 
-      // Swept paddle collision: test the ball's path across the paddle face,
-      // not just its final position. This prevents fast balls tunnelling through.
+      // Swept AABB paddle collision. Expanding each paddle by the ball size
+      // catches both face hits and steep-angle hits on its top/bottom edge.
       const leftPlane = 39;
       const rightPlane = W - 39 - g.ballSize;
-      const crossedLeft = b.vx < 0 && oldX >= leftPlane && b.x <= leftPlane;
-      const crossedRight = b.vx > 0 && oldX <= rightPlane && b.x >= rightPlane;
+      const leftHeight = paddleHeight('left');
+      const rightHeight = paddleHeight('right');
+      const canHitLeft = (!modeActive(g, 'GUN MODE') || g.gunBrokenL <= 0) &&
+        (!modeActive(g, 'BOSS BATTLE') || g.bossDefeated || g.bossBrokenL <= 0);
+      const canHitRight = (!modeActive(g, 'GUN MODE') || g.gunBrokenR <= 0) &&
+        (!modeActive(g, 'BOSS BATTLE') || g.bossDefeated || g.bossBrokenR <= 0);
 
-      if (crossedLeft) {
-        const t = (oldX - leftPlane) / (oldX - b.x);
-        const impactY = oldY + (b.y - oldY) * t;
-        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenL<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenL<=0) && impactY + g.ballSize >= g.leftY && impactY <= g.leftY + paddleHeight('left')) {
-          b.y = impactY;
-          if (modeActive(g, 'SHATTER PONG')) shatterPaddle('LEFT', impactY + g.ballSize / 2);
+      if (b.vx < 0 && canHitLeft) {
+        const t = sweptPaddleContact(
+          oldX, oldY, b.x, b.y,
+          25 - g.ballSize, g.leftY - g.ballSize,
+          leftPlane, g.leftY + leftHeight
+        );
+        if (t !== null) {
+          b.y = oldY + (b.y - oldY) * t;
+          if (modeActive(g, 'SHATTER PONG')) shatterPaddle('LEFT', b.y + g.ballSize / 2);
           bounce(b, g.leftY, 1, 'left');
           b.x = leftPlane + 1;
           b.lastHitter = 'LEFT';
         }
       }
 
-      if (crossedRight) {
-        const t = (rightPlane - oldX) / (b.x - oldX);
-        const impactY = oldY + (b.y - oldY) * t;
-        if ((!modeActive(g, 'GUN MODE')||g.gunBrokenR<=0) && (!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenR<=0) && impactY + g.ballSize >= g.rightY && impactY <= g.rightY + paddleHeight('right')) {
-          b.y = impactY;
-          if (modeActive(g, 'SHATTER PONG')) shatterPaddle('RIGHT', impactY + g.ballSize / 2);
+      if (b.vx > 0 && canHitRight) {
+        const t = sweptPaddleContact(
+          oldX, oldY, b.x, b.y,
+          rightPlane, g.rightY - g.ballSize,
+          W - 25, g.rightY + rightHeight
+        );
+        if (t !== null) {
+          b.y = oldY + (b.y - oldY) * t;
+          if (modeActive(g, 'SHATTER PONG')) shatterPaddle('RIGHT', b.y + g.ballSize / 2);
           bounce(b, g.rightY, -1, 'right');
           b.x = rightPlane - 1;
           b.lastHitter = 'RIGHT';
