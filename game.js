@@ -2071,7 +2071,7 @@
 
   function loseLife(side, livesAfterLoss) {
     const g = app.game;
-    if (!g || g.style === 'SANDBOX') return;
+    if (!g || (g.style === 'SANDBOX' && !modeActive(g, 'DONT HIT JUICE'))) return;
     const centerX = side === 'LEFT' ? W / 4 : W * 3 / 4;
     const heartX = modeActive(g, 'BOSS BATTLE') ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
     g.lifeBreaks ||= [];
@@ -2504,27 +2504,20 @@
           b.y <= g.juiceY + 30;
 
         if (hit) {
-          if (g.style === 'SANDBOX') {
-            const faultSide = b.lastHitter || (b.vx > 0 ? 'LEFT' : 'RIGHT');
-            point(faultSide === 'LEFT' ? 1 : -1);
-            return;
-          }
           if (b.lastHitter === 'LEFT') {
-            g.juiceLivesL--;
+            g.juiceLivesL = Math.max(0, g.juiceLivesL - 1);
             loseLife('LEFT', g.juiceLivesL);
+            if (g.juiceLivesL <= 0) {
+              point(1);
+              return;
+            }
           } else if (b.lastHitter === 'RIGHT') {
-            g.juiceLivesR--;
+            g.juiceLivesR = Math.max(0, g.juiceLivesR - 1);
             loseLife('RIGHT', g.juiceLivesR);
-          }
-
-          if (g.juiceLivesL <= 0) {
-            point(1);
-            return;
-          }
-
-          if (g.juiceLivesR <= 0) {
-            point(-1);
-            return;
+            if (g.juiceLivesR <= 0) {
+              point(-1);
+              return;
+            }
           }
 
           respawn(b, choice([-1, 1]));
@@ -3111,10 +3104,9 @@
       ctx.strokeStyle = '#00bfff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(jx - 4, jy + 12); ctx.lineTo(jx - 5, jy + 27); ctx.moveTo(jx + 4, jy + 12); ctx.lineTo(jx + 5, jy + 27); ctx.stroke();
       ctx.fillStyle = '#ff4da6'; ctx.font = 'bold 5px Arial'; ctx.fillText('JUICE', jx, jy + 27);
       ctx.restore();
-      if (g.style !== 'SANDBOX') {
-        drawLifePair(W / 4, 88, g.juiceLivesL);
-        drawLifePair(W * 3 / 4, 88, g.juiceLivesR);
-      }
+      // Juice is the one Sandbox mode with its own two-life HUD.
+      drawLifePair(W / 4, 88, g.juiceLivesL);
+      drawLifePair(W * 3 / 4, 88, g.juiceLivesR);
     }
 
     if (modeActive(g, 'MULTI-BALL')) {
@@ -3130,7 +3122,7 @@
       for(let i=0;i<3;i++){drawHeart(W/4+(i-1)*34,88,g.bossHeartsL>i);drawHeart(W*3/4+(i-1)*34,88,g.bossHeartsR>i);}
     }
 
-    if (g.style !== 'SANDBOX') drawLifeBreaks();
+    if (g.style !== 'SANDBOX' || modeActive(g, 'DONT HIT JUICE')) drawLifeBreaks();
 
     if (modeActive(g, 'FLAPPY BIRD')) {
       drawFlappyWings(25, g.leftY, g.paddleH, 'left', g.leftWing, 0);
