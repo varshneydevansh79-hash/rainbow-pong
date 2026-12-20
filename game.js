@@ -2069,11 +2069,13 @@
     ball.vy = ball.speed * Math.sin(angle);
   }
 
-  function loseLife(side, livesAfterLoss) {
+  function loseLife(side, livesAfterLoss, lifeType = 'standard') {
     const g = app.game;
-    if (!g || (g.style === 'SANDBOX' && !modeActive(g, 'DONT HIT JUICE'))) return;
+    if (!g || (g.style === 'SANDBOX' && lifeType !== 'juice')) return;
     const centerX = side === 'LEFT' ? W / 4 : W * 3 / 4;
-    const heartX = modeActive(g, 'BOSS BATTLE') ? centerX+(livesAfterLoss-1)*34 : centerX+(livesAfterLoss>=1?17:-17);
+    const heartX = lifeType === 'juice' || !modeActive(g, 'BOSS BATTLE')
+      ? centerX + (livesAfterLoss >= 1 ? 17 : -17)
+      : centerX + (livesAfterLoss - 1) * 34;
     g.lifeBreaks ||= [];
     g.lifeBreaks.push({
       x: heartX,
@@ -2506,14 +2508,14 @@
         if (hit) {
           if (b.lastHitter === 'LEFT') {
             g.juiceLivesL = Math.max(0, g.juiceLivesL - 1);
-            loseLife('LEFT', g.juiceLivesL);
+            loseLife('LEFT', g.juiceLivesL, 'juice');
             if (g.juiceLivesL <= 0) {
               point(1);
               return;
             }
           } else if (b.lastHitter === 'RIGHT') {
             g.juiceLivesR = Math.max(0, g.juiceLivesR - 1);
-            loseLife('RIGHT', g.juiceLivesR);
+            loseLife('RIGHT', g.juiceLivesR, 'juice');
             if (g.juiceLivesR <= 0) {
               point(-1);
               return;
