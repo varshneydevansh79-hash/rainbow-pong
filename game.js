@@ -1252,7 +1252,7 @@
     if(modeActive(g, 'BOSS BATTLE')){
       const ranges={BEGINNER:[60,63],NOVICE:[64,66],INTERMEDIATE:[67,69],ADVANCED:[70,72],ELITE:[73,75]};
       const [lo,hi]=ranges[app.botDifficulty]||ranges.INTERMEDIATE;
-      g.boss={x:W/2,y:H/2,hp:Math.floor(rand(lo,hi+1)),maxHp:0,motionFrame:0,shootTimer:95,erraticTarget:H/2,erraticChange:0,glow:0};
+      g.boss={x:W/2,y:H/2+112*Math.sin(100*.018),hp:Math.floor(rand(lo,hi+1)),maxHp:0,motionFrame:100,shootTimer:95,erraticTarget:H/2,erraticChange:0,glow:0};
       g.boss.maxHp=g.boss.hp;g.bossBullets=[];g.bossDefeated=false;
     }
 
