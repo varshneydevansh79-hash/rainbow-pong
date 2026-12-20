@@ -2078,6 +2078,9 @@
 
   function point(direction) {
     const g = app.game;
+    // A single mistake can award only one point while the Sandbox choice
+    // overlay is open; ignore extra collisions until that choice is resolved.
+    if (!g || g.over || g.sandboxChoicePending) return;
 
     if(modeActive(g, 'GUN MODE')) clearGunPowerup(direction===1?'LEFT':'RIGHT');
 
