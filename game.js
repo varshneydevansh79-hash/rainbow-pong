@@ -1320,7 +1320,7 @@
       // perfectly horizontal, AFK-friendly rally cannot happen.
       const launchAngle = (Math.random() < 0.5 ? -1 : 1) * rand(.28, .50);
       g.balls.push({
-        x: W / 2 - g.ballSize / 2 + (modeActive(g, 'BOSS BATTLE') ? -dir * 90 : (modeActive(g, 'CIRCULAR MODE') ? 0 : ox)),
+        x: W / 2 - g.ballSize / 2 + (modeActive(g, 'DONT HIT JUICE') && modeActive(g, 'MULTI-BALL') ? ox : (modeActive(g, 'BOSS BATTLE') ? -dir * 90 : (modeActive(g, 'CIRCULAR MODE') ? 0 : ox))),
         y: H / 2 - g.ballSize / 2 + (modeActive(g, 'CIRCULAR MODE') ? 0 : oy),
         vx: dir * roundBallSpeed * Math.cos(launchAngle),
         vy: roundBallSpeed * Math.sin(launchAngle),
