@@ -1306,7 +1306,15 @@
         oy = i === 0 ? -45 : 45;
       }
 
-      if (modeActive(g, 'DONT HIT JUICE')) ox = direction * 75;
+      if (modeActive(g, 'DONT HIT JUICE')) {
+        if (modeActive(g, 'MULTI-BALL') && count === 2) {
+          // Left-going ball starts left of Juice; right-going ball starts right.
+          dir = i === 0 ? -1 : 1;
+          ox = dir * 75;
+        } else {
+          ox = direction * 75;
+        }
+      }
 
       // Give every opening serve a meaningful vertical component so a
       // perfectly horizontal, AFK-friendly rally cannot happen.
@@ -1459,7 +1467,9 @@
     const angle = rand(-.45, .45);
     const speed = (g.roundBaseSpeed || BASE_SPEED) * (g.speedRampMultiplier || 1);
     return {
-      x: W / 2 - g.ballSize / 2,
+      // In Juice + Multi-Ball, each ball starts on the side it is travelling
+      // toward, so neither opening serve crosses Juice immediately.
+      x: W / 2 - g.ballSize / 2 + (modeActive(g, 'DONT HIT JUICE') ? dir * 75 : 0),
       y: H / 2 - g.ballSize / 2 + yOffset,
       vx: dir * speed * Math.cos(angle),
       vy: speed * Math.sin(angle),
