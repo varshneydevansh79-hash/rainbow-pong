@@ -1726,3 +1726,58 @@ input {
   #app:fullscreen #mode-label { min-height: 24px; padding: 2px 9px; }
   #app:fullscreen .game-controls button { min-height: 32px; padding-block: 5px; }
 }
+
+
+/* Give Sandbox's win-target screen proper breathing room in fullscreen.
+   The five choices stay on one row on wide displays and wrap cleanly when
+   the available viewport is narrower or shorter. */
+#app:fullscreen > #sandbox-target-screen {
+  display: flex;
+  width: min(1120px, calc(100vw - 96px));
+  max-width: 1120px;
+  min-height: min(500px, calc(100dvh - 64px));
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: clamp(34px, 5vh, 64px) clamp(34px, 5vw, 76px);
+  overflow: auto;
+}
+#app:fullscreen > #sandbox-target-screen .screen-intro {
+  width: 100%;
+  margin-bottom: clamp(12px, 2vh, 24px);
+}
+#app:fullscreen > #sandbox-target-screen .screen-intro h1 {
+  font-size: clamp(34px, 4.2vw, 52px);
+}
+#app:fullscreen > #sandbox-target-screen .sandbox-target-options {
+  width: 100%;
+  max-width: 960px;
+  gap: clamp(10px, 1.5vw, 20px);
+  margin: clamp(24px, 4vh, 44px) auto;
+}
+#app:fullscreen > #sandbox-target-screen .sandbox-target-button {
+  min-height: clamp(104px, 14vh, 138px);
+  padding: 14px 10px;
+  font-size: clamp(12px, 1.15vw, 16px);
+}
+#app:fullscreen > #sandbox-target-screen #sandbox-target-back-button {
+  align-self: center;
+  min-width: 190px;
+  margin-top: 6px;
+}
+@media (max-width: 900px), (max-height: 620px) {
+  #app:fullscreen > #sandbox-target-screen {
+    width: calc(100vw - 32px);
+    min-height: 0;
+    padding: 22px;
+  }
+  #app:fullscreen > #sandbox-target-screen .sandbox-target-options {
+    gap: 8px;
+    margin: 18px auto;
+  }
+  #app:fullscreen > #sandbox-target-screen .sandbox-target-button {
+    min-height: 76px;
+    padding: 8px 4px;
+    font-size: clamp(10px, 1.5vw, 13px);
+  }
+}
