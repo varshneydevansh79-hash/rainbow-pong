@@ -1617,6 +1617,31 @@
     return modeActive(g, 'SHATTER PONG') ? (side === 'left' ? g.leftPaddleH : g.rightPaddleH) : g.paddleH;
   }
 
+  function juiceSafePaddleTarget(ball, difficulty) {
+    const g = app.game;
+    if (!g || !ball || !modeActive(g, 'DONT HIT JUICE')) return null;
+    const paddlePlane = W - 39 - g.ballSize;
+    const frames = Math.max(0, (paddlePlane - ball.x) / Math.max(.1, ball.vx));
+    const span = H - g.ballSize;
+    const foldY = y => {
+      const raw = ((y % (2 * span)) + 2 * span) % (2 * span);
+      return raw <= span ? raw : 2 * span - raw;
+    };
+    const impactY = foldY(ball.y + g.ballSize / 2 + ball.vy * frames);
+    const distanceToJuice = W / 2 - paddlePlane;
+    const edgeHit = difficulty === 'ELITE' ? .88 : .76;
+    const choices = [-edgeHit, edgeHit].map(hit => {
+      const angle = hit * Math.PI / 3;
+      const crossFrames = distanceToJuice / Math.max(.1, ball.speed * Math.cos(angle));
+      const crossingY = foldY(impactY + Math.tan(angle) * distanceToJuice);
+      const juiceY = foldY(g.juiceY + (g.juiceV || 0) * crossFrames);
+      const clearance = Math.abs(crossingY - juiceY);
+      const paddleTop = impactY - (1 + hit) * g.paddleH / 2;
+      return { paddleTop: clamp(paddleTop, 0, H - g.paddleH), clearance };
+    });
+    return choices.sort((a, b) => b.clearance - a.clearance)[0].paddleTop;
+  }
+
   function movePaddles() {
     const g = app.game;
     if (modeActive(g, 'CIRCULAR MODE')) { moveCircularPaddles(); return; }
@@ -1838,7 +1863,12 @@
             const folded = ((rawY % (2 * span)) + 2 * span) % (2 * span);
             predictedY = folded <= span ? folded : 2 * span - folded;
           }
-          g.aiTargetY = predictedY - rightH / 2 + rand(-bot.error, bot.error);
+          if (modeActive(g, 'DONT HIT JUICE') && (app.botDifficulty === 'INTERMEDIATE' || app.botDifficulty === 'ELITE')) {
+            const juiceAim = juiceSafePaddleTarget(target, app.botDifficulty);
+            g.aiTargetY = juiceAim ?? (predictedY - rightH / 2 + rand(-bot.error, bot.error));
+          } else {
+            g.aiTargetY = predictedY - rightH / 2 + rand(-bot.error, bot.error);
+          }
         } else {
           g.aiTargetY = H / 2 - rightH / 2 + rand(-bot.error * .5, bot.error * .5);
         }
@@ -3034,8 +3064,8 @@
     if (modeActive(g, 'DONT HIT JUICE')) {
       const jx = W / 2, jy = g.juiceY;
       ctx.save();
-      ctx.setLineDash([3, 2]); ctx.strokeStyle = '#00bfff'; ctx.lineWidth = 1;
-      ctx.strokeRect(jx - 19, jy - 31, 38, 62); ctx.setLineDash([]);
+      // Keep the Juice collision rectangle active in updateBalls(), but do
+      // not draw its debug outline during gameplay.
       // Stylized, non-photorealistic character: colorful hair, face, shades, and outfit.
       [-9,-6,-3,3,6,9].forEach((dx,i) => { ctx.strokeStyle = i % 2 ? '#00bfff' : '#ff4da6'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(jx + dx * .55, jy - 23); ctx.lineTo(jx + dx, jy - 10); ctx.stroke(); });
       ctx.fillStyle = '#ff4da6'; ctx.beginPath(); ctx.ellipse(jx, jy - 16, 6, 7, 0, 0, Math.PI * 2); ctx.fill();
