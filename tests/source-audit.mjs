@@ -51,7 +51,16 @@ assert.ok(js.includes("!activeSet.has(mode) &&\n      active.every(existing => S
 assert.ok(js.includes("function beginSandboxChoice(direction)"), 'Sandbox opens a choice after each point');
 assert.ok(js.includes('g.sandboxChoiceOptions = shuffle(eligible).slice(0, 2)'), 'Scorer receives exactly two random eligible modes');
 assert.ok(js.includes('resolveSandboxChoice(choice(g.sandboxChoiceOptions))'), 'Bot scoring randomly selects one of the two offered eligible modes');
-assert.ok(js.includes("}, 5000)"), 'Sandbox selection falls back after five seconds');
+assert.ok(js.includes("}, 999.99428)"), 'Sandbox countdown ticks at the requested 999.99428 ms interval');
+assert.match(js, /g\.style === 'SANDBOX'\) \{[\s\S]*?point\(direction\);[\s\S]*?return;/, 'A missed ball in Sandbox immediately concedes one point');
+assert.match(js, /g\.style==='SANDBOX'\)\{point\(left\?1:-1\);return;\}/, 'A Gun Mode hit in Sandbox immediately concedes one point');
+assert.match(js, /g\.style==='SANDBOX'\)\{point\(left\?1:-1\);return;\}/, 'A Boss Battle hit in Sandbox immediately concedes one point');
+assert.match(js, /!app\.game\.sandboxChoicePending/, 'Pause hotkey cannot resume gameplay behind the Sandbox choice overlay');
+assert.match(js, /if \(!g \|\| g\.over \|\| g\.sandboxChoicePending\) return/, 'Only one point can be awarded while a Sandbox choice is pending');
+assert.match(js, /if \(g\.style !== 'SANDBOX'\) drawLifeBreaks\(\)/, 'Sandbox hides heart-break visuals');
+assert.match(js, /if\(g\.style!=='SANDBOX'\)\{const hearts=/, 'Sandbox hides the Gun Mode heart HUD');
+assert.match(js, /z\.flashFrames = 12/, 'Every swept Speed Ball zone crossing starts a white flash');
+assert.match(js, /const crossed = Math\.hypot\(closestX - z\.x, closestY - z\.y\) <= radius/, 'Speed Ball zone crossing uses swept segment-circle collision');
 assert.ok(js.includes("event: 'sandbox-choice-offer'"), 'Online opponent receives a selection notice');
 assert.ok(js.includes("event: 'sandbox-choice-select'"), 'Online guest can submit a selected mode');
 assert.ok(js.includes("const modeActive = (g, mode)"), 'Sandbox supports cumulative active modes');
