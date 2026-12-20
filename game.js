@@ -1258,7 +1258,9 @@
 
     if (modeActive(g, 'DONT HIT JUICE')) {
       g.juiceLivesL = g.juiceLivesR = 2;
-      g.juiceY = H / 2;
+      // When Boss Battle is active too, start Juice on the opposite half
+      // instead of stacking both entities at the arena center.
+      g.juiceY = modeActive(g, 'BOSS BATTLE') && g.boss ? H - g.boss.y : H / 2;
       g.juiceV = choice([-2.8, 2.8]);
     }
 
@@ -1375,6 +1377,12 @@
     if(cycle<240){boss.y=H/2+Math.sin(boss.motionFrame*.018)*112;}
     else{if((boss.erraticChange||0)<=0){boss.erraticTarget=rand(115,H-115);boss.erraticChange=Math.floor(rand(8,22));}boss.erraticChange--;boss.y+=(boss.erraticTarget-boss.y)*.19+rand(-4.2,4.2);}
     boss.y=clamp(boss.y,95,H-95);
+    // Keep Juice mirrored across the arena midline whenever both modes are
+    // active. Their vertical paths are therefore opposite, not overlapping.
+    if (modeActive(g, 'DONT HIT JUICE')) {
+      g.juiceY = H - boss.y;
+      g.juiceV = -Math.sin(boss.motionFrame * .018) * 112 * .018;
+    }
     const intervals={BEGINNER:150,NOVICE:132,INTERMEDIATE:114,ADVANCED:96,ELITE:80};
     const speeds={BEGINNER:4.0,NOVICE:4.5,INTERMEDIATE:5.0,ADVANCED:5.6,ELITE:6.2};
     const errors={BEGINNER:48,NOVICE:34,INTERMEDIATE:22,ADVANCED:10,ELITE:3};
@@ -2761,12 +2769,15 @@
         g.nextDodgeSpawnFrame += 15 * FPS;
       }
 
+      // Update the boss before ball/juice collisions so Juice's mirrored
+      // position is current for this same simulation frame.
+      if (modeActive(g, 'BOSS BATTLE') && !g.bossDefeated) updateBossMode();
       movePaddles();
 
       if (modeActive(g, 'AIR HOCKEY')) {
         updateAirHockeyPuck();
       } else {
-        if (modeActive(g, 'DONT HIT JUICE')) {
+        if (modeActive(g, 'DONT HIT JUICE') && !modeActive(g, 'BOSS BATTLE')) {
           g.juiceY += g.juiceV;
           if (g.juiceY < 70 || g.juiceY > H - 25) g.juiceV *= -1;
         }
@@ -2775,7 +2786,6 @@
       // Run Gun Mode projectile collisions after the ball has moved, using both
       // objects' actual previous/current positions rather than predicted velocity.
       if(modeActive(g, 'GUN MODE')) updateGunMode();
-      if(modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated)updateBossMode();
     }
 
     draw();
@@ -3364,6 +3374,13 @@
   }
 
   window.addEventListener('keydown', e => {
+    const targetTag = e.target?.tagName?.toLowerCase();
+    const typing = targetTag === 'input' || targetTag === 'textarea' || e.target?.isContentEditable;
+    if (!typing && e.key.toLowerCase() === 'f' && !e.repeat) {
+      e.preventDefault();
+      toggleGameFullscreen();
+      return;
+    }
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) {
       e.preventDefault();
     }
@@ -3578,14 +3595,13 @@
   // Fullscreen changes only the presentation size. The canvas stays at its
   // fixed 800x500 internal resolution, so physics and hit detection are unchanged.
   async function toggleGameFullscreen() {
+    const fullscreenRoot = byId('app');
     try {
-      if (document.fullscreenElement === ui.game) {
+      if (document.fullscreenElement === fullscreenRoot) {
         await document.exitFullscreen();
-      } else if (!document.fullscreenElement && ui.game?.requestFullscreen) {
-        await ui.game.requestFullscreen();
-      } else if (document.fullscreenElement && ui.game?.requestFullscreen) {
-        await document.exitFullscreen();
-        await ui.game.requestFullscreen();
+      } else if (fullscreenRoot?.requestFullscreen) {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        await fullscreenRoot.requestFullscreen();
       }
     } catch (error) {
       console.warn('Rainbow Pong could not change fullscreen mode:', error);
@@ -3593,7 +3609,7 @@
   }
 
   function syncFullscreenButton() {
-    const active = document.fullscreenElement === ui.game;
+    const active = document.fullscreenElement === byId('app');
     if (ui.fullscreenBtn) {
       ui.fullscreenBtn.textContent = active ? '⛶ EXIT FULLSCREEN' : '⛶ FULLSCREEN';
       ui.fullscreenBtn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
