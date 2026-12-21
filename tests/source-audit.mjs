@@ -57,8 +57,8 @@ assert.match(js, /g\.style==='SANDBOX'\)\{point\(left\?1:-1\);return;\}/, 'A Gun
 assert.match(js, /g\.style==='SANDBOX'\)\{point\(left\?1:-1\);return;\}/, 'A Boss Battle hit in Sandbox immediately concedes one point');
 assert.match(js, /!app\.game\.sandboxChoicePending/, 'Pause hotkey cannot resume gameplay behind the Sandbox choice overlay');
 assert.match(js, /if \(!g \|\| g\.over \|\| g\.sandboxChoicePending\) return/, 'Only one point can be awarded while a Sandbox choice is pending');
-assert.match(js, /if \(g\.style !== 'SANDBOX'\) drawLifeBreaks\(\)/, 'Sandbox hides heart-break visuals');
-assert.match(js, /if\(g\.style!=='SANDBOX'\)\{const hearts=/, 'Sandbox hides the Gun Mode heart HUD');
+assert.match(js, /if \(g\.style !== 'SANDBOX' \|\| lifeType === 'juice'\) drawLifeBreaks\(\)/, 'Sandbox shows Juice heart-break effects while hiding other heart effects');
+assert.match(js, /if\(g\.style!=='SANDBOX'\|\|lifeType==='juice'\)\{const hearts=/, 'Sandbox shows Juice hearts but hides Gun Mode hearts');
 assert.match(js, /z\.flashFrames = 12/, 'Every swept Speed Ball zone crossing starts a white flash');
 assert.match(js, /const crossed = Math\.hypot\(closestX - z\.x, closestY - z\.y\) <= radius/, 'Speed Ball zone crossing uses swept segment-circle collision');
 assert.ok(js.includes("event: 'sandbox-choice-offer'"), 'Online opponent receives a selection notice');
@@ -75,5 +75,9 @@ assert.ok(js.includes("g.bossDefeated||g.bossBrokenL<=0"), 'Boss defeat restores
 assert.ok(js.includes('function handleSandboxBallMiss(ball, side)'), 'All active Sandbox survival rules are processed together');
 assert.ok(js.includes("if (modeActive(g, 'DODGEBALL') && (g.style !== 'SANDBOX' || b.dodgeball))"), 'Sandbox Dodgeball keeps a hittable ball separate from its two dodgeballs');
 assert.ok(js.includes("if (modeActive(g, 'MULTI-BALL') && g.modeElapsedFrames >= g.nextMultiSpawnFrame)" ) && js.includes("if (modeActive(g, 'DODGEBALL') && g.modeElapsedFrames >= g.nextDodgeSpawnFrame)"), 'Multi-Ball and Dodgeball timers can both run cumulatively');
+
+assert.ok(js.includes("rainbow_pong_forfeit_pvp"), 'Disconnect forfeit is settled by the authenticated caller through Supabase');
+assert.ok(sql.includes('v_expected_winner := 1 / (1 + power(10::numeric'), 'Online XP uses the Elo expected-score formula with XP as the rating');
+assert.ok(sql.includes("where match_id = p_match_id and status = 'playing'") && sql.includes("update public.rooms set status = 'finished'"), 'Supabase locks and closes a match to prevent duplicate or conflicting settlements');
 
 console.log('Source audit passed: unique HTML IDs, valid element references, 13 unique Chaos modes, Sandbox guest mapping, target-score checks, exclusive screen navigation, pause debounce, local two-player Gun Mode controls, Sandbox XP exclusion, responsive target buttons, and compatibility-based two-choice Sandbox selection.');
