@@ -53,7 +53,7 @@
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],loans=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
+  let user=null,profile=null,items=[],inventory=[],loans=[],simWallet={normal_balance:100,loan_balance:0,debt:0},simInventory=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     let launch=document.getElementById('rp-shop-launch');
@@ -95,7 +95,7 @@
     const p=await db.from('profiles').select('id,username,total_xp').eq('id',user.id).maybeSingle();
     if(p.error)throw p.error;profile=p.data;
     const {error:accrualError}=await db.rpc('rp_accrue_loan_simulations');if(accrualError)throw accrualError;
-    const [wallet,shop,owned,loanRows,paymentRows]=await Promise.all([
+    const [wallet,shop,owned,loanRows,paymentRows,simState,simOwned]=await Promise.all([
       db.from('rp_wallets').select('balance').eq('user_id',user.id).maybeSingle(),
       db.from('rp_shop_items').select('*').eq('active',true).order('created_at',{ascending:false}),
       db.from('rp_inventory').select('item_id,acquired_at,equipped').eq('user_id',user.id),
@@ -103,8 +103,8 @@
       db.from('rp_loan_simulation_payments').select('loan_id,amount,created_at').eq('user_id',user.id).order('created_at',{ascending:true})
     ]);
     if(wallet.error)throw wallet.error;if(shop.error)throw shop.error;if(owned.error)throw owned.error;
-    if(loanRows.error)throw loanRows.error;if(paymentRows.error)throw paymentRows.error;
-    profile.balance=wallet.data?.balance||0;items=shop.data||[];inventory=owned.data||[];loans=loanRows.data||[];
+    if(loanRows.error)throw loanRows.error;if(paymentRows.error)throw paymentRows.error;if(simState.error)throw simState.error;if(simOwned.error)throw simOwned.error;
+    profile.balance=wallet.data?.balance||0;items=shop.data||[];inventory=owned.data||[];loans=loanRows.data||[];simWallet=simState.data||simWallet;simInventory=simOwned.data||[];
     loans.forEach(loan=>{loan.payments=(paymentRows.data||[]).filter(p=>p.loan_id===loan.id);});
     const equippedTrail=inventory.find(i=>i.equipped && items.some(x=>x.id===i.item_id && x.category==='trail'));
     const trailItem=equippedTrail ? items.find(x=>x.id===equippedTrail.item_id) : null;
@@ -149,7 +149,7 @@
       const activeCount=loans.filter(l=>l.status==='active').length;
       loanSummary.append(el('strong','','LOAN HISTORY'),document.createTextNode(activeCount+' active · '+loans.filter(l=>l.status==='repaid').length+' repaid'));
       const viewButton=el('button','account-button','VIEW LOANS');viewButton.style.marginTop='10px';viewButton.addEventListener('click',openLoans);loanSummary.append(viewButton);loanSection.append(loanSummary);
-      const specials=section('SPECIAL COLLECTIONS');
+      const practice=section('TWO-WALLET PRACTICE');\n      const practiceNote=el('div','rp-home-note');\n      practiceNote.append(el('strong','','PRACTICE BALANCES'),document.createTextNode('Normal: '+currency(simWallet.normal_balance)+'  ·  Loan: '+currency(simWallet.loan_balance)+'  ·  Total debt: '+currency(simWallet.debt)));\n      practiceNote.append(el('p','rp-loan-help','These are separate practice balances. The normal practice wallet starts at 100 RC. Neither balance touches your real wallet or real inventory.'));\n      const borrowRow=el('div','rp-loan-row');const borrowAmount=el('input');borrowAmount.type='number';borrowAmount.min='1';borrowAmount.max='2500';borrowAmount.step='1';borrowAmount.placeholder='Borrow 1–2500 RC';borrowAmount.setAttribute('aria-label','Practice loan amount');\n      const borrowButton=el('button','green','BORROW PRACTICE RC');borrowButton.addEventListener('click',()=>createLoanSimulation(borrowAmount.value));borrowRow.append(borrowAmount,borrowButton);practice.append(practiceNote,borrowRow);\n      const practiceGrid=el('div','rp-shop-grid');const practiceItems=available.filter(i=>['trail','background','paddle'].includes(i.category));\n      practiceItems.forEach(item=>{const card=el('article','rp-shop-item '+rarityClass(item.rarity));card.append(el('div','rp-shop-art',item.art_emoji||'🌈'),el('div','rp-shop-name',item.name),el('div','rp-shop-meta',currency(item.price)+' · PRACTICE ONLY'));const ownedSim=simInventory.some(x=>x.item_id===item.id);const payRow=el('div','rp-loan-row');payRow.style.padding='8px';const normal=el('input');normal.type='number';normal.min='0';normal.step='1';normal.placeholder='Normal RC';normal.value=String(Math.min(Number(item.price)||0,Number(simWallet.normal_balance)||0));const loan=el('input');loan.type='number';loan.min='0';loan.step='1';loan.placeholder='Loan RC';loan.value=String(Math.max(0,(Number(item.price)||0)-Number(normal.value||0)));const buy=el('button',ownedSim?'account-button':'green',ownedSim?'PRACTICE OWNED':'BUY IN PRACTICE');buy.disabled=ownedSim;buy.addEventListener('click',()=>simPurchase(item.id,normal.value,loan.value));payRow.append(normal,loan,buy);card.append(payRow);practiceGrid.append(card);});\n      practice.append(practiceGrid);\n      const specials=section('SPECIAL COLLECTIONS');
       const wheel=el('div','rp-home-note');
       wheel.append(el('strong','', 'WHEEL OF JUICE WRLD'),document.createTextNode('Special Personal Paddle collection. Special items can be displayed here; randomized paid spins are not available.'));
       const chests=el('div','rp-home-note');
@@ -187,10 +187,10 @@
     const amount=Number(raw);
     if(!Number.isInteger(amount)||amount<1||amount>2500){notice('Enter a whole number from 1 to 2,500 RC.');return;}
     try{
-      const {data,error}=await db.rpc('rp_create_loan_simulation',{p_amount:amount});
+      const {data,error}=await db.rpc('rp_sim_borrow',{p_amount:amount});
       if(error)throw error;
       await refresh();
-      notice('Simulation created for '+currency(amount)+'. No actual wallet funds were moved.');
+      notice('Added '+currency(amount)+' to your practice loan wallet. Actual wallet unchanged.');
       openLoans();
     }catch(e){notice(e.message||'Could not create loan simulation.');}
   }
@@ -198,10 +198,10 @@
     const amount=Number(input.value);
     if(!Number.isInteger(amount)||amount<=0){notice('Enter a whole-number repayment amount greater than 0.');return;}
     try{
-      const {data,error}=await db.rpc('rp_repay_loan_simulation',{p_loan_id:loanId,p_amount:amount});
+      const {data,error}=await db.rpc('rp_sim_repay',{p_loan_id:loanId,p_amount:amount});
       if(error)throw error;
       await refresh();renderLoans();
-      notice('Recorded simulated repayment of '+fmtRC(amount)+'. Your actual wallet was not changed.');
+      notice('Practice repayment recorded. Your actual wallet was not changed.');
     }catch(e){notice(e.message||'Could not record repayment.');}
   }
   function renderLoans(){
@@ -234,7 +234,7 @@
       content.append(card);
     });
   }
-  async function surrenderPaddle(){if(!confirm('Surrender your Personal Paddle permanently? You will receive 0 RC.'))return;try{const {error}=await db.rpc('rp_surrender_paddle');if(error)throw error;await refresh();notice('Personal Paddle surrendered. No RC refunded.');}catch(e){notice(e.message||'Could not surrender paddle.');}}
+  async function simPurchase(id,normalRaw,loanRaw){\n    const normal=Number(normalRaw),loan=Number(loanRaw);\n    if(!Number.isInteger(normal)||!Number.isInteger(loan)||normal<0||loan<0){notice('Enter whole-number payment amounts.');return;}\n    try{const {data,error}=await db.rpc('rp_sim_purchase_item',{p_item_id:id,p_from_normal:normal,p_from_loan:loan});if(error)throw error;await refresh();notice(data?.message||'Practice purchase complete.');}\n    catch(e){notice(e.message||'Practice purchase failed.');}\n  }\n  async function surrenderPaddle(){if(!confirm('Surrender your Personal Paddle permanently? You will receive 0 RC.'))return;try{const {error}=await db.rpc('rp_surrender_paddle');if(error)throw error;await refresh();notice('Personal Paddle surrendered. No RC refunded.');}catch(e){notice(e.message||'Could not surrender paddle.');}}
   async function purchase(id){
     try{const {data,error}=await db.rpc('rp_purchase_item',{p_item_id:id});if(error)throw error;await refresh();notice(data?.message||'Purchase complete.');}catch(e){notice(e.message||'Purchase failed.');}
   }
