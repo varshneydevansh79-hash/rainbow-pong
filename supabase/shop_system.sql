@@ -23,12 +23,13 @@ create table if not exists public.rp_shop_items(
 create table if not exists public.rp_inventory(
  user_id uuid not null references auth.users(id) on delete cascade,
  item_id uuid not null references public.rp_shop_items(id) on delete cascade,
+ category text not null check(category in ('trail','background','paddle')),
  acquired_at timestamptz not null default now(),
  equipped boolean not null default false,
  primary key(user_id,item_id)
 );
-create unique index if not exists rp_one_equipped_per_category on public.rp_inventory(user_id,(select category from public.rp_shop_items where id=item_id)) where equipped;
-create unique index if not exists rp_unique_global_paddle_owner on public.rp_inventory(item_id) where equipped and item_id in(select id from public.rp_shop_items where category='paddle');
+create unique index if not exists rp_one_equipped_per_category on public.rp_inventory(user_id,category) where equipped;
+create unique index if not exists rp_unique_global_paddle_owner on public.rp_inventory(item_id) where category='paddle';
 create table if not exists public.rp_level_claims(
  user_id uuid not null references auth.users(id) on delete cascade,
  level integer not null,
@@ -68,7 +69,7 @@ begin
  if bal<it.price then raise exception 'Not enough RC'; end if;
  update rp_wallets set balance=balance-it.price,updated_at=now() where user_id=u;
  if it.limited then update rp_shop_items set stock_remaining=stock_remaining-1 where id=p_item_id; end if;
- insert into rp_inventory(user_id,item_id,equipped) values(u,p_item_id,false);
+ insert into rp_inventory(user_id,item_id,category,equipped) values(u,p_item_id,it.category,false);
  return jsonb_build_object('message','Purchased '+it.name,'balance',bal-it.price);
 end;$$;
 create or replace function public.rp_equip_item(p_item_id uuid) returns jsonb language plpgsql security definer set search_path=public as $$
