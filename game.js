@@ -3046,6 +3046,36 @@
     ctx.restore();
   }
 
+  const rpTrailHistory = new Map();
+  const RP_TRAIL_LENGTH = 18;
+  function drawEquippedBallTrail(b, index, ballSize) {
+    const equipped = window.__rpEquippedTrail;
+    if (!equipped?.color) { rpTrailHistory.delete(index); return; }
+    const x=b.x+ballSize/2, y=b.y+ballSize/2;
+    let points=rpTrailHistory.get(index);
+    if(!points){points=[];rpTrailHistory.set(index,points);}
+    const last=points[points.length-1];
+    if(!last || Math.hypot(x-last.x,y-last.y)>1.5) points.push({x,y});
+    if(points.length>RP_TRAIL_LENGTH) points.splice(0,points.length-RP_TRAIL_LENGTH);
+    if(points.length<2)return;
+    ctx.save();
+    ctx.lineCap='round';
+    ctx.lineJoin='round';
+    for(let p=1;p<points.length;p++){
+      const fade=p/(points.length-1);
+      ctx.globalAlpha=fade*0.72;
+      ctx.strokeStyle=equipped.color;
+      ctx.lineWidth=1.5+fade*5;
+      ctx.shadowBlur=7*fade;
+      ctx.shadowColor=equipped.color;
+      ctx.beginPath();
+      ctx.moveTo(points[p-1].x,points[p-1].y);
+      ctx.lineTo(points[p].x,points[p].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   function draw() {
     const g = app.game;
     if (!g) return;
@@ -3155,7 +3185,10 @@
       ctx.restore();
     });
 
+    const activeBallIndexes = new Set();
     g.balls.forEach((b, i) => {
+      activeBallIndexes.add(i);
+      drawEquippedBallTrail(b, i, g.ballSize);
       ctx.save();
       ctx.globalAlpha = b.alpha ?? 1;
       ctx.beginPath();
@@ -3174,6 +3207,7 @@
       ctx.fill();
       ctx.restore();
     });
+    for(const index of rpTrailHistory.keys()) if(!activeBallIndexes.has(index)) rpTrailHistory.delete(index);
 
     if (g.countdown > 0 && !modeActive(g, 'GUN MODE')) {
       ctx.font = 'bold 48px Arial';
