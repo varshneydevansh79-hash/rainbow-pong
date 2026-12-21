@@ -1206,6 +1206,10 @@
     const g = app.game;
     if (!g) return;
 
+    // A point starts a fresh round: discard every ball's previous trail
+    // so no streak remains from the ball's position in the last round.
+    rpTrailHistory.clear();
+
     g.roundNumber++;
 
     if (g.style === 'NORMAL') {
