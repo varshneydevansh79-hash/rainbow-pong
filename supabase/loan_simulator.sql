@@ -27,6 +27,67 @@ create policy rp_loan_simulations_own_read
 revoke all on public.rp_loan_simulations from anon, authenticated;
 grant select on public.rp_loan_simulations to authenticated;
 
+create table if not exists public.rp_loan_simulation_payments (
+  id uuid primary key default gen_random_uuid(),
+  loan_id uuid not null references public.rp_loan_simulations(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  amount integer not null check (amount > 0),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists rp_loan_simulation_payments_loan_idx
+  on public.rp_loan_simulation_payments(loan_id, created_at asc);
+
+alter table public.rp_loan_simulation_payments enable row level security;
+drop policy if exists rp_loan_simulation_payments_own_read on public.rp_loan_simulation_payments;
+create policy rp_loan_simulation_payments_own_read
+  on public.rp_loan_simulation_payments for select to authenticated
+  using (user_id = auth.uid());
+
+revoke all on public.rp_loan_simulation_payments from anon, authenticated;
+grant select on public.rp_loan_simulation_payments to authenticated;
+
+create or replace function public.rp_accrue_loan_simulations()
+returns integer
+language plpgsql
+security definer
+set search_path = public
+as $
+declare
+  u uuid := auth.uid();
+  loan public.rp_loan_simulations%rowtype;
+  v_days integer;
+  v_i integer;
+  v_balance numeric(18,2);
+  v_count integer := 0;
+begin
+  if u is null then raise exception 'Log in first'; end if;
+  for loan in
+    select * from public.rp_loan_simulations
+    where user_id = u and status = 'active'
+    for update
+  loop
+    v_days := least(
+      60 - loan.interest_days,
+      greatest(0, floor(extract(epoch from (now() - loan.last_interest_at)) / 86400)::integer)
+    );
+    if v_days > 0 then
+      v_balance := loan.outstanding_balance;
+      for v_i in 1..v_days loop
+        v_balance := round(v_balance * 1.0318, 2);
+      end loop;
+      update public.rp_loan_simulations
+        set outstanding_balance = v_balance,
+            interest_days = loan.interest_days + v_days,
+            last_interest_at = loan.last_interest_at + (v_days * interval '1 day')
+        where id = loan.id;
+      v_count := v_count + 1;
+    end if;
+  end loop;
+  return v_count;
+end;
+$;
+
 create or replace function public.rp_create_loan_simulation(p_amount integer)
 returns jsonb
 language plpgsql
@@ -106,6 +167,9 @@ begin
     raise exception 'Repayment cannot exceed the current simulated balance of % RC', v_balance;
   end if;
 
+  insert into public.rp_loan_simulation_payments(loan_id, user_id, amount)
+    values (p_loan_id, u, p_amount);
+
   v_balance := round(v_balance - p_amount, 2);
   update public.rp_loan_simulations
     set outstanding_balance = v_balance,
@@ -126,5 +190,6 @@ begin
 end;
 $$;
 
+grant execute on function public.rp_accrue_loan_simulations() to authenticated;
 grant execute on function public.rp_create_loan_simulation(integer) to authenticated;
 grant execute on function public.rp_repay_loan_simulation(uuid, integer) to authenticated;
