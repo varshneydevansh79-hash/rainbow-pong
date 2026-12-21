@@ -71,7 +71,7 @@ begin
  update rp_wallets set balance=balance-it.price,updated_at=now() where user_id=u;
  if it.limited then update rp_shop_items set stock_remaining=stock_remaining-1 where id=p_item_id; end if;
  insert into rp_inventory(user_id,item_id,category,equipped) values(u,p_item_id,it.category,false);
- return jsonb_build_object('message','Purchased '+it.name,'balance',bal-it.price);
+ return jsonb_build_object('message','Purchased ' || it.name,'balance',bal-it.price);
 end;$$;
 create or replace function public.rp_equip_item(p_item_id uuid) returns jsonb language plpgsql security definer set search_path=public as $$
 declare u uuid:=auth.uid(); cat text;
