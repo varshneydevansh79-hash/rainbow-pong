@@ -27,7 +27,7 @@
   .rp-home-section h3{margin:0 0 10px;font-size:18px;color:#f3f6ff}
   .rp-home-note{padding:16px;border:1px solid #34415f;border-radius:14px;background:#101a30;color:#b8c5dc;line-height:1.5}
   .rp-loan-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px;border:1px solid #34415f;border-radius:14px;background:#101a30}
-  .rp-loan-row input,.rp-loan-pay-input{width:150px;max-width:100%;padding:11px 12px;border:1px solid #526080;border-radius:9px;background:#080f20;color:#fff;font:700 16px inherit}
+  .rp-loan-row input,.rp-loan-pay-input{width:150px;max-width:100%;padding:11px 12px;border:1px solid #526080;border-radius:9px;background:#080f20;color:#fff;font:700 16px Arial,sans-serif}
   .rp-loan-row button,.rp-loan-card button{min-width:120px}
   .rp-loan-help{flex-basis:100%;margin:0;color:#aab6d0;font-size:12px}
   #rp-loans-overlay{position:fixed;inset:0;z-index:10500;display:none;align-items:center;justify-content:center;padding:16px;background:#030612e8;backdrop-filter:blur(8px)}
@@ -94,15 +94,18 @@
     if(!user||user.is_anonymous)return;
     const p=await db.from('profiles').select('id,username,total_xp').eq('id',user.id).maybeSingle();
     if(p.error)throw p.error;profile=p.data;
-    const [wallet,shop,owned,loanRows]=await Promise.all([
+    const {error:accrualError}=await db.rpc('rp_accrue_loan_simulations');if(accrualError)throw accrualError;
+    const [wallet,shop,owned,loanRows,paymentRows]=await Promise.all([
       db.from('rp_wallets').select('balance').eq('user_id',user.id).maybeSingle(),
       db.from('rp_shop_items').select('*').eq('active',true).order('created_at',{ascending:false}),
       db.from('rp_inventory').select('item_id,acquired_at,equipped').eq('user_id',user.id),
-      db.from('rp_loan_simulations').select('*').eq('user_id',user.id).order('created_at',{ascending:false})
+      db.from('rp_loan_simulations').select('*').eq('user_id',user.id).order('created_at',{ascending:false}),
+      db.from('rp_loan_simulation_payments').select('loan_id,amount,created_at').eq('user_id',user.id).order('created_at',{ascending:true})
     ]);
     if(wallet.error)throw wallet.error;if(shop.error)throw shop.error;if(owned.error)throw owned.error;
-    if(loanRows.error)throw loanRows.error;
+    if(loanRows.error)throw loanRows.error;if(paymentRows.error)throw paymentRows.error;
     profile.balance=wallet.data?.balance||0;items=shop.data||[];inventory=owned.data||[];loans=loanRows.data||[];
+    loans.forEach(loan=>{loan.payments=(paymentRows.data||[]).filter(p=>p.loan_id===loan.id);});
     const equippedTrail=inventory.find(i=>i.equipped && items.some(x=>x.id===i.item_id && x.category==='trail'));
     const trailItem=equippedTrail ? items.find(x=>x.id===equippedTrail.item_id) : null;
     const trailColors={Red:'#ef4444',Orange:'#f97316',Yellow:'#facc15',Green:'#22c55e',Blue:'#3b82f6',Indigo:'#4f46e5',Violet:'#8b5cf6'};
@@ -214,9 +217,16 @@
       card.append(el('p','','Due date: '+fmtDate(loan.due_at)));
       card.append(el('p','','Original amount: '+fmtRC(loan.original_amount)));
       card.append(el('p','','Current simulated balance: '+fmtRC(loan.outstanding_balance)));
+      const paidTotal=(loan.payments||[]).reduce((sum,p)=>sum+Number(p.amount||0),0);
+      card.append(el('p','','Total simulated repayments: '+fmtRC(paidTotal)));
       if(!isActive)card.append(el('p','','Fully repaid: '+fmtDate(loan.repaid_at)));
+      if((loan.payments||[]).length){
+        const history=el('div','rp-loan-payments');history.append(el('p','','PAYMENT HISTORY'));
+        loan.payments.forEach(payment=>history.append(el('p','',''+fmtDate(payment.created_at)+' · '+fmtRC(payment.amount))));
+        card.append(history);
+      }
       if(isActive){
-        const pay=el('div','rp-loan-pay');const amount=el('input','rp-loan-pay-input');amount.type='number';amount.min='0.01';amount.step='0.01';amount.max=String(Number(loan.outstanding_balance));amount.placeholder='Repayment RC';amount.setAttribute('aria-label','Simulated repayment amount');
+        const pay=el('div','rp-loan-pay');const amount=el('input','rp-loan-pay-input');amount.type='number';amount.min='1';amount.step='1';amount.max=String(Number(loan.outstanding_balance));amount.placeholder='Repayment RC';amount.setAttribute('aria-label','Simulated repayment amount');
         const button=el('button','green','RECORD PAYMENT');button.addEventListener('click',()=>repayLoanSimulation(loan.id,amount));
         pay.append(amount,button);card.append(pay);
         card.append(el('p','rp-loan-help','Repay any amount at any time. Payments reduce the simulated balance used for future interest.'));
