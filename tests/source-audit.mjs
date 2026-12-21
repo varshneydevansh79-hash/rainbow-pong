@@ -57,8 +57,8 @@ assert.match(js, /g\.style==='SANDBOX'\)\{point\(left\?1:-1\);return;\}/, 'A Gun
 assert.match(js, /g\.style==='SANDBOX'\)\{point\(left\?1:-1\);return;\}/, 'A Boss Battle hit in Sandbox immediately concedes one point');
 assert.match(js, /!app\.game\.sandboxChoicePending/, 'Pause hotkey cannot resume gameplay behind the Sandbox choice overlay');
 assert.match(js, /if \(!g \|\| g\.over \|\| g\.sandboxChoicePending\) return/, 'Only one point can be awarded while a Sandbox choice is pending');
-assert.match(js, /if \(g\.style !== 'SANDBOX' \|\| lifeType === 'juice'\) drawLifeBreaks\(\)/, 'Sandbox shows Juice heart-break effects while hiding other heart effects');
-assert.match(js, /if\(g\.style!=='SANDBOX'\|\|lifeType==='juice'\)\{const hearts=/, 'Sandbox shows Juice hearts but hides Gun Mode hearts');
+assert.match(js, /if \(g\.style !== 'SANDBOX' \|\| modeActive\(g, 'DONT HIT JUICE'\)\) drawLifeBreaks\(\)/, 'Sandbox shows Juice heart-break effects while hiding other heart effects');
+assert.match(js, /if\(g\.style!=='SANDBOX'\)\{const hearts=/, 'Sandbox hides Gun Mode hearts while its separate Juice HUD remains visible');
 assert.match(js, /z\.flashFrames = 12/, 'Every swept Speed Ball zone crossing starts a white flash');
 assert.match(js, /const crossed = Math\.hypot\(closestX - z\.x, closestY - z\.y\) <= radius/, 'Speed Ball zone crossing uses swept segment-circle collision');
 assert.ok(js.includes("event: 'sandbox-choice-offer'"), 'Online opponent receives a selection notice');
