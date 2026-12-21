@@ -5,7 +5,6 @@
   const db=window.supabase?.createClient ? window.supabase.createClient(URL,KEY) : null;
   const css=`
   #rp-shop-launch{position:relative}
-  #rp-shop-launch:after{content:'SHOP';font-size:10px;margin-left:7px;color:#42e8f5}
   #rp-shop-overlay{position:fixed;inset:0;z-index:1000;display:none;align-items:center;justify-content:center;padding:20px;background:#030612d9;backdrop-filter:blur(8px)}
   #rp-shop-overlay.open{display:flex}
   .rp-shop-window{position:relative;width:min(980px,96vw);max-height:min(790px,92vh);overflow:auto;padding:24px;border:1px solid #526080;border-radius:22px;background:linear-gradient(145deg,#17233d,#0b1020);box-shadow:0 25px 90px #000b;text-align:left}
