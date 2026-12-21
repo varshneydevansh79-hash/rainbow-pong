@@ -3397,6 +3397,7 @@
 
   function startMatch(style, matchId) {
     stopLoop();
+    rpTrailHistory.clear();
     // Never carry held keys or stale movement flags into a new match.
     app.pressed.clear();
     app.localInput = { up: false, down: false, left: false, right: false };
