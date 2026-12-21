@@ -190,6 +190,9 @@ begin
 end;
 $$;
 
+revoke all on function public.rp_accrue_loan_simulations() from public, anon;
+revoke all on function public.rp_create_loan_simulation(integer) from public, anon;
+revoke all on function public.rp_repay_loan_simulation(uuid, integer) from public, anon;
 grant execute on function public.rp_accrue_loan_simulations() to authenticated;
 grant execute on function public.rp_create_loan_simulation(integer) to authenticated;
 grant execute on function public.rp_repay_loan_simulation(uuid, integer) to authenticated;
