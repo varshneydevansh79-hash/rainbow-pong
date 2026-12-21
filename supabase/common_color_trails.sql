@@ -1,19 +1,43 @@
 -- Common Color Trail collection
--- Safe to run more than once. Items remain inactive until the owner assigns
--- their exact prices (15–25 RC) and changes active to true.
+-- Idempotent: updates existing entries and inserts any missing entries.
+-- All seven trails are now active at the exact owner-approved prices.
+
+with trail_prices(name, price, art_emoji) as (
+  values
+    ('Red',15,'🔴'),
+    ('Orange',15,'🟠'),
+    ('Yellow',16,'🟡'),
+    ('Green',17,'🟢'),
+    ('Blue',20,'🔵'),
+    ('Indigo',21,'🔷'),
+    ('Violet',24,'🟣')
+)
+update public.rp_shop_items i
+set price = p.price,
+    active = true,
+    rarity = 'common',
+    limited = false,
+    art_emoji = p.art_emoji
+from trail_prices p
+where i.category = 'trail'
+  and lower(i.name) = lower(p.name);
+
 insert into public.rp_shop_items
-  (name,category,rarity,price,art_emoji,active,limited)
-select v.name,'trail','common',15,v.art_emoji,false,false
-from (values
-  ('Red','🔴'),
-  ('Orange','🟠'),
-  ('Yellow','🟡'),
-  ('Green','🟢'),
-  ('Blue','🔵'),
-  ('Indigo','🔷'),
-  ('Violet','🟣')
-) as v(name,art_emoji)
+  (name, category, rarity, price, art_emoji, active, limited)
+select p.name, 'trail', 'common', p.price, p.art_emoji, true, false
+from (
+  values
+    ('Red',15,'🔴'),
+    ('Orange',15,'🟠'),
+    ('Yellow',16,'🟡'),
+    ('Green',17,'🟢'),
+    ('Blue',20,'🔵'),
+    ('Indigo',21,'🔷'),
+    ('Violet',24,'🟣')
+) as p(name,price,art_emoji)
 where not exists (
-  select 1 from public.rp_shop_items i
-  where i.category='trail' and lower(i.name)=lower(v.name)
+  select 1
+  from public.rp_shop_items i
+  where i.category = 'trail'
+    and lower(i.name) = lower(p.name)
 );
