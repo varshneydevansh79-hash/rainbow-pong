@@ -1781,3 +1781,7 @@ input {
     font-size: clamp(10px, 1.5vw, 13px);
   }
 }
+
+/* Shop navigation duplicate-label and alignment guard */
+#rp-shop-launch::after{content:none!important;display:none!important}
+.topbar-actions #rp-shop-launch,.topbar-actions #account-button,.topbar-actions #leaderboard-button{align-self:center!important;margin-top:0!important;transform:none!important}
