@@ -26,6 +26,23 @@
   .rp-home-section{margin:18px 0 24px}
   .rp-home-section h3{margin:0 0 10px;font-size:18px;color:#f3f6ff}
   .rp-home-note{padding:16px;border:1px solid #34415f;border-radius:14px;background:#101a30;color:#b8c5dc;line-height:1.5}
+  .rp-loan-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:16px;border:1px solid #34415f;border-radius:14px;background:#101a30}
+  .rp-loan-row input,.rp-loan-pay-input{width:150px;max-width:100%;padding:11px 12px;border:1px solid #526080;border-radius:9px;background:#080f20;color:#fff;font:700 16px inherit}
+  .rp-loan-row button,.rp-loan-card button{min-width:120px}
+  .rp-loan-help{flex-basis:100%;margin:0;color:#aab6d0;font-size:12px}
+  #rp-loans-overlay{position:fixed;inset:0;z-index:10500;display:none;align-items:center;justify-content:center;padding:16px;background:#030612e8;backdrop-filter:blur(8px)}
+  #rp-loans-overlay.open{display:flex}
+  .rp-loans-window{width:min(760px,96vw);max-height:min(780px,92vh);overflow:auto;padding:22px;border:1px solid #526080;border-radius:20px;background:linear-gradient(145deg,#17233d,#0b1020);box-shadow:0 25px 90px #000b}
+  .rp-loans-head{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  .rp-loans-head h2{margin:0}
+  .rp-loan-card{margin:12px 0;padding:15px;border:1px solid #34415f;border-radius:13px;background:#101a30}
+  .rp-loan-card h3{margin:0 0 8px}
+  .rp-loan-card p{margin:5px 0;color:#c2cde0}
+  .rp-loan-card .rp-loan-status{color:#7ce8ce;font-weight:800}
+  .rp-loan-pay{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}
+  .rp-loan-pay input{width:130px}
+  .rp-loans-empty{padding:24px;text-align:center;color:#aab6d0;border:1px dashed #53617e;border-radius:14px}
+  @media(max-width:600px){.rp-loans-window{padding:15px}.rp-loan-row input{flex:1;min-width:100px}}
   .rp-home-note strong{display:block;color:#fff;margin-bottom:5px}
   #rp-claim-modal{position:fixed;inset:0;z-index:1100;display:none;place-items:center;background:#030612dd}
   #rp-claim-modal.open{display:grid}.rp-claim-card{width:min(420px,90vw);padding:26px;border-radius:20px;background:#17233d;border:1px solid #ffd166;text-align:center}
@@ -36,11 +53,17 @@
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
+  let user=null,profile=null,items=[],inventory=[],loans=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     let launch=document.getElementById('rp-shop-launch');
-    if(!launch){const bar=document.querySelector('.topbar-actions');if(!bar)return;launch=el('button','account-button','SHOP');launch.id='rp-shop-launch';bar.prepend(launch);}
+    const bar=document.querySelector('.topbar-actions');
+    if(!launch&&bar){launch=el('button','account-button','SHOP');launch.id='rp-shop-launch';bar.prepend(launch);}
+    if(bar&&!document.getElementById('rp-view-loans-launch')){
+      const viewButton=el('button','account-button','VIEW LOANS');viewButton.id='rp-view-loans-launch';
+      if(launch&&launch.nextSibling)bar.insertBefore(viewButton,launch.nextSibling);else bar.append(viewButton);
+      viewButton.addEventListener('click',openLoans);
+    }
     if(document.getElementById('rp-shop-overlay'))return;
     const overlay=el('div');overlay.id='rp-shop-overlay';
     const win=el('section','rp-shop-window');win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label','Rainbow Pong shop');
@@ -49,12 +72,21 @@
     const controls=el('div','rp-shop-tabs');controls.id='rp-shop-tabs';
     const content=el('div');content.id='rp-shop-content';
     win.append(head,balance,controls,content);overlay.append(win);(document.getElementById('app')||document.body).append(overlay);
+    const loansOverlay=el('div');loansOverlay.id='rp-loans-overlay';
+    const loansWindow=el('section','rp-loans-window');loansWindow.setAttribute('role','dialog');loansWindow.setAttribute('aria-modal','true');loansWindow.setAttribute('aria-label','Loan history');
+    const loansHead=el('div','rp-loans-head');loansHead.append(el('h2','','YOUR LOANS'));
+    const loansClose=el('button','rp-shop-close','×');loansClose.setAttribute('aria-label','Close loan history');loansClose.addEventListener('click',closeLoans);loansHead.append(loansClose);
+    const loansContent=el('div');loansContent.id='rp-loans-content';loansWindow.append(loansHead,loansContent);loansOverlay.append(loansWindow);
+    (document.getElementById('app')||document.body).append(loansOverlay);
+    loansOverlay.addEventListener('click',e=>{if(e.target===loansOverlay)closeLoans();});
     const claim=el('div');claim.id='rp-claim-modal';const card=el('div','rp-claim-card');card.id='rp-claim-card';claim.append(card);(document.getElementById('app')||document.body).append(claim);
-    launch.addEventListener('click',openShop);close.addEventListener('click',closeShop);overlay.addEventListener('click',e=>{if(e.target===overlay)closeShop();});
-    document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeShop();}});
+    launch?.addEventListener('click',openShop);close.addEventListener('click',closeShop);overlay.addEventListener('click',e=>{if(e.target===overlay)closeShop();});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeShop();closeLoans();}});
   }
-  function openShop(){document.getElementById('rp-shop-overlay')?.classList.add('open');render();}
+  function openShop(){view='home';document.getElementById('rp-shop-overlay')?.classList.add('open');render();}
   function closeShop(){document.getElementById('rp-shop-overlay')?.classList.remove('open');}
+  function openLoans(){document.getElementById('rp-loans-overlay')?.classList.add('open');renderLoans();}
+  function closeLoans(){document.getElementById('rp-loans-overlay')?.classList.remove('open');}
   function currency(n){return Math.max(0,Math.floor(Number(n)||0)).toLocaleString()+' RC';}
   async function refresh(){
     if(!db){profile=null;render();throw new Error('Supabase client did not load.');}
@@ -62,13 +94,15 @@
     if(!user||user.is_anonymous)return;
     const p=await db.from('profiles').select('id,username,total_xp').eq('id',user.id).maybeSingle();
     if(p.error)throw p.error;profile=p.data;
-    const [wallet,shop,owned]=await Promise.all([
+    const [wallet,shop,owned,loanRows]=await Promise.all([
       db.from('rp_wallets').select('balance').eq('user_id',user.id).maybeSingle(),
       db.from('rp_shop_items').select('*').eq('active',true).order('created_at',{ascending:false}),
-      db.from('rp_inventory').select('item_id,acquired_at,equipped').eq('user_id',user.id)
+      db.from('rp_inventory').select('item_id,acquired_at,equipped').eq('user_id',user.id),
+      db.from('rp_loan_simulations').select('*').eq('user_id',user.id).order('created_at',{ascending:false})
     ]);
     if(wallet.error)throw wallet.error;if(shop.error)throw shop.error;if(owned.error)throw owned.error;
-    profile.balance=wallet.data?.balance||0;items=shop.data||[];inventory=owned.data||[];
+    if(loanRows.error)throw loanRows.error;
+    profile.balance=wallet.data?.balance||0;items=shop.data||[];inventory=owned.data||[];loans=loanRows.data||[];
     const equippedTrail=inventory.find(i=>i.equipped && items.some(x=>x.id===i.item_id && x.category==='trail'));
     const trailItem=equippedTrail ? items.find(x=>x.id===equippedTrail.item_id) : null;
     const trailColors={Red:'#ef4444',Orange:'#f97316',Yellow:'#facc15',Green:'#22c55e',Blue:'#3b82f6',Indigo:'#4f46e5',Violet:'#8b5cf6'};
@@ -100,6 +134,18 @@
       const limitedItems=available.filter(i=>i.limited&&Number(i.stock_remaining)>0);
       if(limitedItems.length)drawItems(limited,limitedItems,false);
       else limited.append(el('div','rp-shop-empty','No limited-edition items are currently available.'));
+      const loanSection=section('LOANS');
+      const loanRow=el('div','rp-loan-row');
+      const loanAmount=el('input');loanAmount.id='rp-loan-request-amount';loanAmount.type='text';loanAmount.inputMode='numeric';loanAmount.autocomplete='off';loanAmount.maxLength=4;loanAmount.placeholder='Amount (max 2500)';loanAmount.setAttribute('aria-label','Loan amount in RC');
+      loanAmount.addEventListener('input',()=>{loanAmount.value=loanAmount.value.replace(/[^0-9]/g,'').slice(0,4);});
+      const applyLoan=el('button','green','SIMULATE LOAN');
+      applyLoan.addEventListener('click',()=>createLoanSimulation(loanAmount.value));
+      loanRow.append(loanAmount,applyLoan,el('p','rp-loan-help','Educational simulation only. This does not add RC to or deduct RC from your actual wallet. Maximum simulated amount: 2,500 RC. Interest: 3.18% daily for up to 60 days.'));
+      loanSection.append(loanRow);
+      const loanSummary=el('div','rp-home-note');
+      const activeCount=loans.filter(l=>l.status==='active').length;
+      loanSummary.append(el('strong','','LOAN HISTORY'),document.createTextNode(activeCount+' active · '+loans.filter(l=>l.status==='repaid').length+' repaid'));
+      const viewButton=el('button','account-button','VIEW LOANS');viewButton.style.marginTop='10px';viewButton.addEventListener('click',openLoans);loanSummary.append(viewButton);loanSection.append(loanSummary);
       const specials=section('SPECIAL COLLECTIONS');
       const wheel=el('div','rp-home-note');
       wheel.append(el('strong','', 'WHEEL OF JUICE WRLD'),document.createTextNode('Special Personal Paddle collection. Special items can be displayed here; randomized paid spins are not available.'));
@@ -131,6 +177,52 @@
       else {button.disabled=item.sold_out||item.stock_remaining===0;button.textContent=item.sold_out?'SOLD OUT':button.textContent;button.addEventListener('click',()=>purchase(item.id));}
       card.append(button);grid.append(card);
     });body.append(grid);
+  }
+  function fmtDate(value){return value?new Date(value).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'—';}
+  function fmtRC(value){return (Number(value)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' RC';}
+  async function createLoanSimulation(raw){
+    const amount=Number(raw);
+    if(!Number.isInteger(amount)||amount<1||amount>2500){notice('Enter a whole number from 1 to 2,500 RC.');return;}
+    try{
+      const {data,error}=await db.rpc('rp_create_loan_simulation',{p_amount:amount});
+      if(error)throw error;
+      await refresh();
+      notice('Simulation created for '+currency(amount)+'. No actual wallet funds were moved.');
+      openLoans();
+    }catch(e){notice(e.message||'Could not create loan simulation.');}
+  }
+  async function repayLoanSimulation(loanId,input){
+    const amount=Number(input.value);
+    if(!Number.isFinite(amount)||amount<=0){notice('Enter a repayment amount greater than 0.');return;}
+    try{
+      const {data,error}=await db.rpc('rp_repay_loan_simulation',{p_loan_id:loanId,p_amount:amount});
+      if(error)throw error;
+      await refresh();renderLoans();
+      notice('Recorded simulated repayment of '+fmtRC(amount)+'. Your actual wallet was not changed.');
+    }catch(e){notice(e.message||'Could not record repayment.');}
+  }
+  function renderLoans(){
+    const content=document.getElementById('rp-loans-content');if(!content)return;content.replaceChildren();
+    if(!profile){content.append(el('div','rp-loans-empty','Log in with a permanent account to view loan simulations.'));return;}
+    if(!loans.length){content.append(el('div','rp-loans-empty','You have no loans.'));return;}
+    loans.forEach(loan=>{
+      const card=el('article','rp-loan-card');
+      const isActive=loan.status==='active';
+      card.append(el('h3','',fmtRC(loan.original_amount)+' simulated loan'));
+      card.append(el('p','rp-loan-status',isActive?'ACTIVE':'REPAID'));
+      card.append(el('p','','Taken out: '+fmtDate(loan.created_at)));
+      card.append(el('p','','Due date: '+fmtDate(loan.due_at)));
+      card.append(el('p','','Original amount: '+fmtRC(loan.original_amount)));
+      card.append(el('p','','Current simulated balance: '+fmtRC(loan.outstanding_balance)));
+      if(!isActive)card.append(el('p','','Fully repaid: '+fmtDate(loan.repaid_at)));
+      if(isActive){
+        const pay=el('div','rp-loan-pay');const amount=el('input','rp-loan-pay-input');amount.type='number';amount.min='0.01';amount.step='0.01';amount.max=String(Number(loan.outstanding_balance));amount.placeholder='Repayment RC';amount.setAttribute('aria-label','Simulated repayment amount');
+        const button=el('button','green','RECORD PAYMENT');button.addEventListener('click',()=>repayLoanSimulation(loan.id,amount));
+        pay.append(amount,button);card.append(pay);
+        card.append(el('p','rp-loan-help','Repay any amount at any time. Payments reduce the simulated balance used for future interest.'));
+      }
+      content.append(card);
+    });
   }
   async function surrenderPaddle(){if(!confirm('Surrender your Personal Paddle permanently? You will receive 0 RC.'))return;try{const {error}=await db.rpc('rp_surrender_paddle');if(error)throw error;await refresh();notice('Personal Paddle surrendered. No RC refunded.');}catch(e){notice(e.message||'Could not surrender paddle.');}}
   async function purchase(id){
