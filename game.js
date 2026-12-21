@@ -2097,6 +2097,11 @@
 
   function respawn(ball, dir) {
     const g = app.game;
+    // This same ball object is reused after a miss (notably in Multi-Ball).
+    // Clear only its own trail before teleporting it to the center so the
+    // old path cannot connect to the new spawn position.
+    const respawnedBallIndex = g?.balls?.indexOf(ball);
+    if (respawnedBallIndex >= 0) rpTrailHistory.delete(respawnedBallIndex);
     const angle = rand(-.45, .45);
 
     // Keep the ball clear of Juice at center court. In this mode only,
