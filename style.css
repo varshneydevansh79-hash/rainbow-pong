@@ -412,7 +412,7 @@ p { color: var(--muted-strong); }
 .online-panel .menu-buttons { gap: 8px; }
 .online-panel .menu-buttons button { min-width: 170px; }
 
-#account-button, #leaderboard-button { margin-top: 8px; }
+#account-button, #leaderboard-button { margin-top: 0; }
 
 .help-button {
   position: absolute;
