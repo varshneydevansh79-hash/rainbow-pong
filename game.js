@@ -3036,6 +3036,9 @@
     };
     drawCurvedPaddle(g.leftAngle, 0); drawCurvedPaddle(g.rightAngle, .66);
     g.balls.forEach((b, i) => {
+      // Chaos can select Circular Mode; render the equipped trail here too,
+      // because this mode has its own ball renderer and skips the normal draw path.
+      drawEquippedBallTrail(b, i, g.ballSize);
       ctx.beginPath(); ctx.arc(b.x + g.ballSize / 2, b.y + g.ballSize / 2, g.ballSize / 2, 0, Math.PI * 2);
       ctx.fillStyle = rainbow(.33 + i * .12); ctx.shadowBlur = 12; ctx.shadowColor = ctx.fillStyle; ctx.fill(); ctx.shadowBlur = 0;
     });
