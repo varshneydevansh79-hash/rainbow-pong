@@ -23,6 +23,10 @@
   .rp-shop-item button{width:100%;min-width:0;margin:10px 0 0}
   .rp-rarity-common{border-color:#8c929d}.rp-rarity-uncommon{border-color:#9be7a3}.rp-rarity-rare{border-color:#27d9ff;box-shadow:0 0 13px #27d9ff30}.rp-rarity-epic{border-color:#c38cff;box-shadow:0 0 13px #c38cff30}.rp-rarity-legendary{border-color:#a87920;box-shadow:0 0 13px #d4a52a30}.rp-rarity-mythic{border-color:#ffe77a;box-shadow:0 0 18px #ffe77a80}
   .rp-shop-empty{padding:28px;text-align:center;color:#aab6d0;border:1px dashed #53617e;border-radius:14px}
+  .rp-home-section{margin:18px 0 24px}
+  .rp-home-section h3{margin:0 0 10px;font-size:18px;color:#f3f6ff}
+  .rp-home-note{padding:16px;border:1px solid #34415f;border-radius:14px;background:#101a30;color:#b8c5dc;line-height:1.5}
+  .rp-home-note strong{display:block;color:#fff;margin-bottom:5px}
   #rp-claim-modal{position:fixed;inset:0;z-index:1100;display:none;place-items:center;background:#030612dd}
   #rp-claim-modal.open{display:grid}.rp-claim-card{width:min(420px,90vw);padding:26px;border-radius:20px;background:#17233d;border:1px solid #ffd166;text-align:center}
   #rp-claim-modal button{width:100%}
@@ -32,7 +36,7 @@
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],tab='trail',view='shop',pendingClaim=null,pendingLevels=[];
+  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     let launch=document.getElementById('rp-shop-launch');
@@ -76,14 +80,40 @@
     const bal=document.getElementById('rp-shop-balance');if(!bal)return;
     bal.textContent='BALANCE: '+currency(profile?.balance||0);
     const tabs=document.getElementById('rp-shop-tabs');tabs.replaceChildren();
-    [['trail','TRAIL'],['background','ARENA BACKGROUND'],['paddle','PERSONAL PADDLE'],['inventory','INVENTORY']].forEach(([id,label])=>{
-      const b=el('button','account-button'+(view===id?' active':''),label);b.classList.toggle('active',view===id);b.addEventListener('click',()=>{view=id;render();});tabs.append(b);
+    [['home','HOME'],['trail','TRAIL'],['background','ARENA BACKGROUND'],['paddle','PERSONAL PADDLE'],['inventory','INVENTORY']].forEach(([id,label])=>{
+      const b=el('button','account-button'+(view===id?' active':''),label);
+      b.classList.toggle('active',view===id);
+      b.addEventListener('click',()=>{view=id;render();});
+      tabs.append(b);
     });
     const body=document.getElementById('rp-shop-content');body.replaceChildren();
     if(!profile){body.append(el('div','rp-shop-empty','Log in to use the shop.'));return;}
-    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):items.filter(i=>i.category===view && (!i.ends_at || new Date(i.ends_at).getTime()>Date.now()));
+    const now=Date.now();
+    const available=items.filter(i=>!i.ends_at||new Date(i.ends_at).getTime()>now);
+    if(view==='home'){
+      const section=(heading)=>{const s=el('section','rp-home-section');s.append(el('h3','',heading));body.append(s);return s;};
+      const newest=section('NEWLY ADDED ITEMS');
+      const recent=available.filter(i=>i.created_at).sort((a,b)=>new Date(b.created_at)-new Date(a.created_at)).slice(0,4);
+      if(recent.length)drawItems(newest,recent,false);
+      else newest.append(el('div','rp-shop-empty','No newly added items yet.'));
+      const limited=section('LIMITED EDITIONS');
+      const limitedItems=available.filter(i=>i.limited&&Number(i.stock_remaining)>0);
+      if(limitedItems.length)drawItems(limited,limitedItems,false);
+      else limited.append(el('div','rp-shop-empty','No limited-edition items are currently available.'));
+      const specials=section('SPECIAL COLLECTIONS');
+      const wheel=el('div','rp-home-note');
+      wheel.append(el('strong','', 'WHEEL OF JUICE WRLD'),document.createTextNode('Special Personal Paddle collection. Special items can be displayed here; randomized paid spins are not available.'));
+      const chests=el('div','rp-home-note');
+      chests.append(el('strong','', 'SPECIAL CHESTS'),document.createTextNode('Special trails and arena backgrounds. Special items can be listed here for direct purchase; randomized paid chest openings are not available.'));
+      specials.append(wheel,chests);
+      return;
+    }
+    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):available.filter(i=>i.category===view);
     if(view==='inventory'){
-      const filter=el('select','rp-shop-filter');[['az','A–Z'],['za','Z–A'],['new','Most recently bought'],['old','Oldest bought'],['rarity','Rarity'],['price','Most expensive']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o);});filter.addEventListener('change',()=>{const v=filter.value;list.sort((a,b)=>v==='az'?a.name.localeCompare(b.name):v==='za'?b.name.localeCompare(a.name):v==='new'?new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0):v==='old'?new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0):v==='rarity'?['common','uncommon','rare','epic','legendary','mythic'].indexOf(b.rarity)-['common','uncommon','rare','epic','legendary','mythic'].indexOf(a.rarity):Number(b.price)-Number(a.price));drawItems(body,list,true);});body.append(filter);
+      const filter=el('select','rp-shop-filter');
+      [['az','A–Z'],['za','Z–A'],['new','Most recently bought'],['old','Oldest bought'],['rarity','Rarity'],['price','Most expensive']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o);});
+      filter.addEventListener('change',()=>{const v=filter.value;list.sort((a,b)=>v==='az'?a.name.localeCompare(b.name):v==='za'?b.name.localeCompare(a.name):v==='new'?new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0):v==='old'?new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0):v==='rarity'?['common','uncommon','rare','epic','legendary','mythic'].indexOf(b.rarity)-['common','uncommon','rare','epic','legendary','mythic'].indexOf(a.rarity):Number(b.price)-Number(a.price));drawItems(body,list,true);});
+      body.append(filter);
     }
     drawItems(body,list,view==='inventory');
   }
