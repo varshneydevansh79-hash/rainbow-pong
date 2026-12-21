@@ -182,7 +182,7 @@
     });body.append(grid);
   }
   function fmtDate(value){return value?new Date(value).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'—';}
-  function fmtRC(value){return (Number(value)||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})+' RC';}
+  function fmtRC(value){return Math.max(0,Math.round(Number(value)||0)).toLocaleString()+' RC';}
   async function createLoanSimulation(raw){
     const amount=Number(raw);
     if(!Number.isInteger(amount)||amount<1||amount>2500){notice('Enter a whole number from 1 to 2,500 RC.');return;}
@@ -196,7 +196,7 @@
   }
   async function repayLoanSimulation(loanId,input){
     const amount=Number(input.value);
-    if(!Number.isFinite(amount)||amount<=0){notice('Enter a repayment amount greater than 0.');return;}
+    if(!Number.isInteger(amount)||amount<=0){notice('Enter a whole-number repayment amount greater than 0.');return;}
     try{
       const {data,error}=await db.rpc('rp_repay_loan_simulation',{p_loan_id:loanId,p_amount:amount});
       if(error)throw error;
