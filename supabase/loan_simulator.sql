@@ -74,7 +74,7 @@ begin
     if v_days > 0 then
       v_balance := loan.outstanding_balance;
       for v_i in 1..v_days loop
-        v_balance := round(v_balance * 1.0318, 2);
+        v_balance := round(v_balance * 1.0318);
       end loop;
       update public.rp_loan_simulations
         set outstanding_balance = v_balance,
@@ -157,7 +157,7 @@ begin
   v_balance := loan.outstanding_balance;
   if v_days > 0 then
     for v_i in 1..v_days loop
-      v_balance := round(v_balance * 1.0318, 2);
+      v_balance := round(v_balance * 1.0318);
     end loop;
     loan.interest_days := loan.interest_days + v_days;
     loan.last_interest_at := loan.last_interest_at + (v_days * interval '1 day');
