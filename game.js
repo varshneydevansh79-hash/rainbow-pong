@@ -361,11 +361,15 @@
     const sandbox = app.game.style === 'SANDBOX';
     let data = null;
     if (!sandbox) {
-      const result = await client.rpc('rainbow_pong_settle_pvp', {
-        p_match_id: app.matchId, p_winner_id: app.user.id, p_loser_id: opponentId
+      // Supabase decides the forfeit winner from the authenticated caller and
+      // atomically closes the room match. Both clients may detect the outage,
+      // but only the first valid claim can settle it.
+      const result = await client.rpc('rainbow_pong_forfeit_pvp', {
+        p_match_id: app.matchId
       });
       if (result.error) throw result.error;
       data = result.data;
+      if (data?.already_settled || data?.winner_id !== app.user.id) return;
       await refreshProgress();
     }
     show(ui.over);
@@ -387,6 +391,8 @@
       if (!app.isHost) return null;
       const opponentId = app.matchOpponentId || app.roomPlayers.find(p => p.player_id !== app.user.id)?.player_id;
       if (!opponentId) return null;
+      // Only the host simulates the online match, so Supabase accepts
+      // normal score settlement from the host and verifies the room roster.
       const winnerId = winnerSide === 'left' ? app.user.id : opponentId;
       const loserId = winnerSide === 'left' ? opponentId : app.user.id;
       const { data, error } = await client.rpc('rainbow_pong_settle_pvp', { p_match_id: app.matchId, p_winner_id: winnerId, p_loser_id: loserId });
