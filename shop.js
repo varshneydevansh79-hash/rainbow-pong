@@ -44,8 +44,8 @@
     const balance=el('div','rp-shop-balance','RAINCOINS: 0 RC');balance.id='rp-shop-balance';
     const controls=el('div','rp-shop-tabs');controls.id='rp-shop-tabs';
     const content=el('div');content.id='rp-shop-content';
-    win.append(head,balance,controls,content);overlay.append(win);document.body.append(overlay);
-    const claim=el('div');claim.id='rp-claim-modal';const card=el('div','rp-claim-card');card.id='rp-claim-card';claim.append(card);document.body.append(claim);
+    win.append(head,balance,controls,content);overlay.append(win);(document.getElementById('app')||document.body).append(overlay);
+    const claim=el('div');claim.id='rp-claim-modal';const card=el('div','rp-claim-card');card.id='rp-claim-card';claim.append(card);(document.getElementById('app')||document.body).append(claim);
     launch.addEventListener('click',openShop);close.addEventListener('click',closeShop);overlay.addEventListener('click',e=>{if(e.target===overlay)closeShop();});
     document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeShop();}});
   }
