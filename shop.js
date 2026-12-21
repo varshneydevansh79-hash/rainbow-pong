@@ -85,7 +85,7 @@
   }
   function openShop(){view='home';document.getElementById('rp-shop-overlay')?.classList.add('open');render();}
   function closeShop(){document.getElementById('rp-shop-overlay')?.classList.remove('open');}
-  function openLoans(){document.getElementById('rp-loans-overlay')?.classList.add('open');renderLoans();}
+  async function openLoans(){try{await refresh();}catch(e){notice(e.message||'Could not refresh loan history.');}document.getElementById('rp-loans-overlay')?.classList.add('open');renderLoans();}
   function closeLoans(){document.getElementById('rp-loans-overlay')?.classList.remove('open');}
   function currency(n){return Math.max(0,Math.floor(Number(n)||0)).toLocaleString()+' RC';}
   async function refresh(){
