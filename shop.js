@@ -90,22 +90,22 @@
     list.forEach(item=>{
       const card=el('article','rp-shop-item '+rarityClass(item.rarity));const art=el('div','rp-shop-art',item.art_emoji|| (item.category==='paddle'?'🏓':item.category==='trail'?'🌈':'🏟️'));art.title='Preview '+item.name;art.addEventListener('click',()=>{card.classList.toggle('preview');art.textContent=card.classList.contains('preview')?'✓ '+item.name:(item.art_emoji||'🌈');});
       card.append(art,el('div','rp-shop-name',item.name),el('div','rp-shop-meta',String(item.rarity||'common').toUpperCase()+(item.limited?' · LIMITED EDITION':'')));
-      if(item.limited){card.append(el('div','rp-shop-meta',item.stock_remaining+'/'+item.stock_total+' copies · '+(item.ends_at?new Date(item.ends_at).toLocaleString():'Limited')));}
+      if(item.limited){const stock=el('div','rp-shop-meta',(item.stock_remaining+'/'+item.stock_total)+' copies');card.append(stock);if(item.ends_at){const timer=el('div','rp-shop-meta','');timer.dataset.ends=item.ends_at;card.append(timer);updateCountdown(timer);}}
       const has=inventory.some(i=>i.item_id===item.id);
       const button=el('button',has?'account-button':'green',has?(item.category==='paddle'?'OWNED':'OWNED'):('BUY · '+currency(item.price)));
-      if(ownedView){button.textContent=item.category==='paddle'?(item.equipped?'EQUIPPED':'EQUIP'):(inventory.find(i=>i.item_id===item.id)?.equipped?'EQUIPPED':'EQUIP');button.disabled=false;button.addEventListener('click',()=>equip(item.id));}
+      if(ownedView){button.textContent=item.category==='paddle'?(item.equipped?'EQUIPPED':'EQUIP'):(inventory.find(i=>i.item_id===item.id)?.equipped?'EQUIPPED':'EQUIP');button.disabled=false;button.addEventListener('click',()=>equip(item.id));if(item.category==='paddle'){const give=el('button','pink','SURRENDER · NO REFUND');give.addEventListener('click',surrenderPaddle);card.append(give);}}
       else if(has){button.disabled=true;}
       else {button.disabled=item.sold_out||item.stock_remaining===0;button.textContent=item.sold_out?'SOLD OUT':button.textContent;button.addEventListener('click',()=>purchase(item.id));}
       card.append(button);grid.append(card);
     });body.append(grid);
   }
-  async function purchase(id){
+  async function surrenderPaddle(){if(!confirm('Surrender your Personal Paddle permanently? You will receive 0 RC.'))return;try{const {error}=await db.rpc('rp_surrender_paddle');if(error)throw error;await refresh();notice('Personal Paddle surrendered. No RC refunded.');}catch(e){notice(e.message||'Could not surrender paddle.');}}\n  async function purchase(id){
     try{const {data,error}=await db.rpc('rp_purchase_item',{p_item_id:id});if(error)throw error;await refresh();notice(data?.message||'Purchase complete.');}catch(e){notice(e.message||'Purchase failed.');}
   }
   async function equip(id){
     try{const {data,error}=await db.rpc('rp_equip_item',{p_item_id:id});if(error)throw error;await refresh();notice('Equipped.');}catch(e){notice(e.message||'Could not equip item.');}
   }
-  function notice(message){
+  function updateCountdown(node){const end=Date.parse(node.dataset.ends);if(!Number.isFinite(end)){node.textContent='Limited edition';return;}const ms=Math.max(0,end-Date.now());if(ms<=0){node.textContent='EXPIRED';return;}const total=Math.floor(ms/1000),d=Math.floor(total/86400),h=Math.floor(total%86400/3600),m=Math.floor(total%3600/60),s=total%60;node.textContent='ENDS IN '+[d,h,m,s].map(n=>String(n).padStart(2,'0')).join(':');}\n  function notice(message){
     let n=document.querySelector('.rp-notice');if(!n){n=el('div','rp-notice');document.body.append(n);}n.replaceChildren(document.createTextNode(message));const x=el('button','','×');x.addEventListener('click',()=>n.remove());n.append(x);
   }
   function showClaim(level,amount){
@@ -117,11 +117,11 @@
     if(!profile)return;const level=1+Math.floor(Math.sqrt(Math.max(0,Number(profile.total_xp||0))/25)); // refreshed below from DB helper
     const {data:actual}=await db.rpc('rainbow_pong_level_for_xp',{p_total_xp:profile.total_xp||0});
     const next=actual||level;
-    if(next>previousLevel){for(let l=previousLevel+1;l<=next;l++){const amount=Math.max(1,Math.round(25*Math.log(l+1)));showClaim(l,amount);}}
+    if(next>previousLevel){const levels=[];for(let l=previousLevel+1;l<=next;l++)levels.push(l);if(levels.length){const l=levels[0],amount=Math.max(1,Math.round(25*Math.log(l+1)));showClaim(l,amount);}}
     previousLevel=next;
   }
   db.auth.onAuthStateChange(()=>setTimeout(()=>refresh().then(watchLevels).catch(console.error),0));
-  async function init(){ensureUI();try{await refresh();if(profile){const {data}=await db.rpc('rainbow_pong_level_for_xp',{p_total_xp:profile.total_xp||0});previousLevel=data||1;}}catch(e){console.error('Shop initialization:',e);}setInterval(async()=>{try{await refresh();}catch(e){console.warn(e);}},30000);}
+  async function init(){ensureUI();try{await refresh();if(profile){const {data}=await db.rpc('rainbow_pong_level_for_xp',{p_total_xp:profile.total_xp||0});previousLevel=data||1;}}catch(e){console.error('Shop initialization:',e);}setInterval(async()=>{try{await refresh();await watchLevels();}catch(e){console.warn(e);}},30000);setInterval(()=>document.querySelectorAll('[data-ends]').forEach(updateCountdown),1000);}
   const oldRefresh=window.__rpRefreshProgress;window.__rpRefreshProgress=async()=>{await refresh();await watchLevels();if(typeof oldRefresh==='function')await oldRefresh();};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
