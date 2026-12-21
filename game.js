@@ -3057,6 +3057,9 @@
   const RP_TRAIL_LENGTH = 18;
   function drawEquippedBallTrail(b, index, ballSize) {
     const equipped = window.__rpEquippedTrail;
+    // Do not display or accumulate a trail during the round-start countdown.
+    // This prevents any stale streak from appearing behind the stationary ball.
+    if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
     if (!equipped?.color) { rpTrailHistory.delete(index); return; }
     const x=b.x+ballSize/2, y=b.y+ballSize/2;
     let points=rpTrailHistory.get(index);
