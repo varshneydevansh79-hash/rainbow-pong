@@ -139,14 +139,7 @@
       const limitedItems=available.filter(i=>i.limited&&Number(i.stock_remaining)>0);
       if(limitedItems.length)drawItems(limited,limitedItems,false);
       else limited.append(el('div','rp-shop-empty','No limited-edition items are currently available.'));
-      const loanSection=section('LOANS');
-      const loanRow=el('div','rp-loan-row');
-      const loanAmount=el('input');loanAmount.id='rp-loan-request-amount';loanAmount.type='text';loanAmount.inputMode='numeric';loanAmount.autocomplete='off';loanAmount.maxLength=4;loanAmount.placeholder='Amount (max 2500)';loanAmount.setAttribute('aria-label','Loan amount in RC');
-      loanAmount.addEventListener('input',()=>{loanAmount.value=loanAmount.value.replace(/[^0-9]/g,'').slice(0,4);});
-      const applyLoan=el('button','green','SIMULATE LOAN');
-      applyLoan.addEventListener('click',()=>createLoanSimulation(loanAmount.value));
-      loanRow.append(loanAmount,applyLoan,el('p','rp-loan-help','Educational simulation only. This does not add RC to or deduct RC from your actual wallet. Maximum simulated amount: 2,500 RC. Interest: 3.18% daily for up to 60 days.'));
-      loanSection.append(loanRow);
+      const loanSection=section('LOAN HISTORY');
       const loanSummary=el('div','rp-home-note');
       const activeCount=loans.filter(l=>l.status==='active').length;
       loanSummary.append(el('strong','','LOAN HISTORY'),document.createTextNode(activeCount+' active · '+loans.filter(l=>l.status==='repaid').length+' repaid'));
