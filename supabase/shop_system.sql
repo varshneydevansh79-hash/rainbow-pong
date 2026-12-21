@@ -63,6 +63,7 @@ begin
  if it.ends_at is not null and it.ends_at<=now() then raise exception 'This limited item has expired'; end if;
  if it.limited and coalesce(it.stock_remaining,0)<=0 then raise exception 'SOLD OUT'; end if;
  if exists(select 1 from rp_inventory where user_id=u and item_id=p_item_id) then raise exception 'Already owned'; end if;
+ if it.category='paddle' and exists(select 1 from rp_inventory where item_id=p_item_id) then raise exception 'This Personal Paddle is already owned by another player'; end if;
  if it.category='paddle' and exists(select 1 from rp_inventory i join rp_shop_items x on x.id=i.item_id where i.user_id=u and x.category='paddle') then raise exception 'Surrender your current Personal Paddle first'; end if;
  insert into rp_wallets(user_id,balance) values(u,0) on conflict(user_id) do nothing;
  select balance into bal from rp_wallets where user_id=u for update;
