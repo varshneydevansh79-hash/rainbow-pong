@@ -34,7 +34,7 @@
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],tab='trail',view='shop',pendingClaim=null;
+  let user=null,profile=null,items=[],inventory=[],tab='trail',view='shop',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     if(document.getElementById('rp-shop-launch'))return;
@@ -78,7 +78,7 @@
     });
     const body=document.getElementById('rp-shop-content');body.replaceChildren();
     if(!profile){body.append(el('div','rp-shop-empty','Log in to use the shop.'));return;}
-    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):items.filter(i=>i.category===view);
+    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):items.filter(i=>i.category===view && (!i.ends_at || new Date(i.ends_at).getTime()>Date.now()));
     if(view==='inventory'){
       const filter=el('select','rp-shop-filter');[['az','A–Z'],['za','Z–A'],['new','Most recently bought'],['old','Oldest bought'],['rarity','Rarity'],['price','Most expensive']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o);});filter.addEventListener('change',()=>{const v=filter.value;list.sort((a,b)=>v==='az'?a.name.localeCompare(b.name):v==='za'?b.name.localeCompare(a.name):v==='new'?new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0):v==='old'?new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0):v==='rarity'?['common','uncommon','rare','epic','legendary','mythic'].indexOf(b.rarity)-['common','uncommon','rare','epic','legendary','mythic'].indexOf(a.rarity):Number(b.price)-Number(a.price));drawItems(body,list,true);});body.append(filter);
     }
@@ -110,14 +110,14 @@
   }
   function showClaim(level,amount){
     const modal=document.getElementById('rp-claim-modal'),card=document.getElementById('rp-claim-card');card.replaceChildren(el('h2','','LEVEL UP!'),el('p','', 'You reached Level '+level+'!'),el('p','', 'You earned '+amount+' RC from this level up!'));
-    const claim=el('button','green','CLAIM NOW');claim.addEventListener('click',async()=>{claim.disabled=true;try{const {error}=await db.rpc('rp_claim_level_reward',{p_level:level});if(error)throw error;modal.classList.remove('open');await refresh();notice('+'+amount+' RC claimed!');}catch(e){claim.disabled=false;notice(e.message);}});card.append(claim);modal.classList.add('open');
+    const claim=el('button','green','CLAIM NOW');claim.addEventListener('click',async()=>{claim.disabled=true;try{const {error}=await db.rpc('rp_claim_level_reward',{p_level:level});if(error)throw error;modal.classList.remove('open');await refresh();notice('+'+amount+' RC claimed!');if(pendingLevels.length){const next=pendingLevels.shift();showClaim(next,Math.max(1,Math.round(25*Math.log(next+1))));}}catch(e){claim.disabled=false;notice(e.message);}});card.append(claim);modal.classList.add('open');
   }
   let previousLevel=1;
   async function watchLevels(){
     if(!profile)return;const level=1+Math.floor(Math.sqrt(Math.max(0,Number(profile.total_xp||0))/25)); // refreshed below from DB helper
     const {data:actual}=await db.rpc('rainbow_pong_level_for_xp',{p_total_xp:profile.total_xp||0});
     const next=actual||level;
-    if(next>previousLevel){const levels=[];for(let l=previousLevel+1;l<=next;l++)levels.push(l);if(levels.length){const l=levels[0],amount=Math.max(1,Math.round(25*Math.log(l+1)));showClaim(l,amount);}}
+    if(next>previousLevel){for(let l=previousLevel+1;l<=next;l++)pendingLevels.push(l);if(pendingLevels.length){const l=pendingLevels.shift();showClaim(l,Math.max(1,Math.round(25*Math.log(l+1))));}}
     previousLevel=next;
   }
   db.auth.onAuthStateChange(()=>setTimeout(()=>refresh().then(watchLevels).catch(console.error),0));
