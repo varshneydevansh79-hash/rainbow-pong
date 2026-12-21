@@ -67,6 +67,8 @@ for each row execute function public.rainbow_pong_guard_xp();
 
 -- Online human-vs-human result. A unique match_id makes settlement idempotent:
 -- retries cannot award or deduct XP twice.
+-- Online human-vs-human result. The host is the only game simulator,
+-- and the room row is locked/closed in the same transaction as XP settlement.
 create or replace function public.rainbow_pong_settle_pvp(
   p_match_id uuid,
   p_winner_id uuid,
@@ -78,21 +80,39 @@ security definer
 set search_path = public
 as $$
 declare
+  v_room_id uuid;
+  v_host_id uuid;
+  v_player_count integer;
   v_winner_xp bigint;
   v_loser_xp bigint;
-  v_winner_level integer;
-  v_loser_level integer;
-  v_difference integer;
+  v_expected_winner numeric;
   v_delta bigint;
   v_new_winner_xp bigint;
   v_new_loser_xp bigint;
 begin
-  if auth.uid() is null or auth.uid() not in (p_winner_id, p_loser_id) then
-    raise exception 'You must be one of the players in this match';
-  end if;
-  if p_match_id is null or p_winner_id is null or p_loser_id is null
-     or p_winner_id = p_loser_id then
+  if auth.uid() is null or p_match_id is null or p_winner_id is null
+     or p_loser_id is null or p_winner_id = p_loser_id then
     raise exception 'Invalid match result';
+  end if;
+
+  select id, host_id into v_room_id, v_host_id
+  from public.rooms
+  where match_id = p_match_id and status = 'playing'
+  for update;
+  if not found then
+    return jsonb_build_object('already_settled', true);
+  end if;
+  if auth.uid() <> v_host_id then
+    raise exception 'Only the match host can submit the completed game result';
+  end if;
+
+  select count(*) into v_player_count
+  from public.room_players
+  where room_id = v_room_id
+    and player_id in (p_winner_id, p_loser_id);
+  if v_player_count <> 2
+     or not exists (select 1 from public.room_players where room_id = v_room_id and player_id = auth.uid()) then
+    raise exception 'The result players do not match this room';
   end if;
 
   select total_xp into v_winner_xp from public.profiles where id = p_winner_id for update;
@@ -100,12 +120,11 @@ begin
   select total_xp into v_loser_xp from public.profiles where id = p_loser_id for update;
   if not found then raise exception 'Loser profile not found'; end if;
 
-  v_winner_level := public.rainbow_pong_level_for_xp(v_winner_xp);
-  v_loser_level := public.rainbow_pong_level_for_xp(v_loser_xp);
-  v_difference := abs(v_winner_level - v_loser_level);
-
-  -- Agreed proposal: R = 20 + 2 * (level difference ^ 1.5), rounded to XP.
-  v_delta := round(20 + 2 * power(v_difference, 1.5));
+  -- Elo expected-score calculation, using lifetime XP as the rating.
+  -- Standard 400-point scale and K=32; the winner's gain equals the
+  -- loser's loss before the zero-XP floor is applied.
+  v_expected_winner := 1 / (1 + power(10::numeric, (v_loser_xp - v_winner_xp)::numeric / 400));
+  v_delta := greatest(1, round(32 * (1 - v_expected_winner)));
   v_new_winner_xp := v_winner_xp + v_delta;
   v_new_loser_xp := greatest(0, v_loser_xp - v_delta);
 
@@ -117,6 +136,7 @@ begin
 
   update public.profiles set total_xp = v_new_winner_xp where id = p_winner_id;
   update public.profiles set total_xp = v_new_loser_xp where id = p_loser_id;
+  update public.rooms set status = 'finished' where id = v_room_id;
 
   return jsonb_build_object(
     'winner_xp', v_new_winner_xp,
@@ -128,6 +148,85 @@ begin
     'winner_delta', v_delta,
     'loser_delta', v_new_loser_xp - v_loser_xp,
     'xp_change', case when auth.uid() = p_winner_id then v_delta else v_new_loser_xp - v_loser_xp end
+  );
+exception
+  when unique_violation then
+    return jsonb_build_object('already_settled', true);
+end;
+$$;
+
+-- A disconnect forfeit is claimed by the player who remained connected.
+-- The authenticated caller becomes the winner; the other room member loses.
+-- Locking and closing the room ensures only one client can win the race.
+create or replace function public.rainbow_pong_forfeit_pvp(p_match_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_room_id uuid;
+  v_host_id uuid;
+  v_winner_id uuid := auth.uid();
+  v_loser_id uuid;
+  v_winner_xp bigint;
+  v_loser_xp bigint;
+  v_expected_winner numeric;
+  v_delta bigint;
+  v_new_winner_xp bigint;
+  v_new_loser_xp bigint;
+begin
+  if v_winner_id is null or p_match_id is null then
+    raise exception 'Invalid forfeit claim';
+  end if;
+
+  select id, host_id into v_room_id, v_host_id
+  from public.rooms
+  where match_id = p_match_id and status = 'playing'
+  for update;
+  if not found then
+    return jsonb_build_object('already_settled', true);
+  end if;
+
+  if not exists (
+    select 1 from public.room_players
+    where room_id = v_room_id and player_id = v_winner_id
+  ) then
+    raise exception 'You are not a player in this match';
+  end if;
+
+  select player_id into v_loser_id
+  from public.room_players
+  where room_id = v_room_id and player_id <> v_winner_id
+  limit 1;
+  if v_loser_id is null then raise exception 'Opponent not found'; end if;
+
+  select total_xp into v_winner_xp from public.profiles where id = v_winner_id for update;
+  if not found then raise exception 'Winner profile not found'; end if;
+  select total_xp into v_loser_xp from public.profiles where id = v_loser_id for update;
+  if not found then raise exception 'Loser profile not found'; end if;
+
+  v_expected_winner := 1 / (1 + power(10::numeric, (v_loser_xp - v_winner_xp)::numeric / 400));
+  v_delta := greatest(1, round(32 * (1 - v_expected_winner)));
+  v_new_winner_xp := v_winner_xp + v_delta;
+  v_new_loser_xp := greatest(0, v_loser_xp - v_delta);
+
+  insert into public.xp_match_results
+    (match_id, winner_id, loser_id, mode, winner_delta, loser_delta)
+  values
+    (p_match_id, v_winner_id, v_loser_id, 'disconnect-forfeit', v_delta,
+     v_new_loser_xp - v_loser_xp);
+
+  update public.profiles set total_xp = v_new_winner_xp where id = v_winner_id;
+  update public.profiles set total_xp = v_new_loser_xp where id = v_loser_id;
+  update public.rooms set status = 'finished' where id = v_room_id;
+
+  return jsonb_build_object(
+    'winner_id', v_winner_id,
+    'loser_id', v_loser_id,
+    'winner_delta', v_delta,
+    'loser_delta', v_new_loser_xp - v_loser_xp,
+    'xp_change', v_delta
   );
 exception
   when unique_violation then
@@ -222,6 +321,7 @@ $$;
 
 grant execute on function public.rainbow_pong_level_for_xp(bigint) to anon, authenticated;
 grant execute on function public.rainbow_pong_settle_pvp(uuid, uuid, uuid) to authenticated;
+grant execute on function public.rainbow_pong_forfeit_pvp(uuid) to authenticated;
 grant execute on function public.rainbow_pong_settle_bot(uuid, boolean, text) to authenticated;
 grant execute on function public.rainbow_pong_top_levels() to anon, authenticated;
 
