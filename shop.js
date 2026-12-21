@@ -2,8 +2,7 @@
   'use strict';
   const URL='https://tfkicssxhypdznspybzd.supabase.co';
   const KEY='sb_publishable_MJBhsMLTAaMj003OG0Nszw_ILXpIpDp';
-  if (!window.supabase?.createClient) return;
-  const db=window.supabase.createClient(URL,KEY);
+  const db=window.supabase?.createClient ? window.supabase.createClient(URL,KEY) : null;
   const css=`
   #rp-shop-launch{position:relative}
   #rp-shop-launch:after{content:'SHOP';font-size:10px;margin-left:7px;color:#42e8f5}
@@ -37,9 +36,9 @@
   let user=null,profile=null,items=[],inventory=[],tab='trail',view='shop',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
-    if(document.getElementById('rp-shop-launch'))return;
-    const bar=document.querySelector('.topbar-actions');if(!bar)return;
-    const launch=el('button','account-button','SHOP');launch.id='rp-shop-launch';bar.prepend(launch);
+    let launch=document.getElementById('rp-shop-launch');
+    if(!launch){const bar=document.querySelector('.topbar-actions');if(!bar)return;launch=el('button','account-button','SHOP');launch.id='rp-shop-launch';bar.prepend(launch);}
+    if(document.getElementById('rp-shop-overlay'))return;
     const overlay=el('div');overlay.id='rp-shop-overlay';
     const win=el('section','rp-shop-window');win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label','Rainbow Pong shop');
     const head=el('div','rp-shop-head');head.append(el('h2','', 'RAINCOIN MARKET'));const close=el('button','rp-shop-close','×');close.setAttribute('aria-label','Close shop');head.append(close);
@@ -55,6 +54,7 @@
   function closeShop(){document.getElementById('rp-shop-overlay')?.classList.remove('open');}
   function currency(n){return Math.max(0,Math.floor(Number(n)||0)).toLocaleString()+' RC';}
   async function refresh(){
+    if(!db){profile=null;render();throw new Error('Supabase client did not load.');}
     const {data:{user:u}}=await db.auth.getUser();user=u;
     if(!user||user.is_anonymous)return;
     const p=await db.from('profiles').select('id,username,total_xp').eq('id',user.id).maybeSingle();
@@ -122,7 +122,7 @@
     if(next>previousLevel){for(let l=previousLevel+1;l<=next;l++)pendingLevels.push(l);if(pendingLevels.length){const l=pendingLevels.shift();showClaim(l,Math.max(1,Math.round(25*Math.log(l+1))));}}
     previousLevel=next;
   }
-  db.auth.onAuthStateChange(()=>setTimeout(()=>refresh().then(watchLevels).catch(console.error),0));
+  if(db)db.auth.onAuthStateChange(()=>setTimeout(()=>refresh().then(watchLevels).catch(console.error),0));
   async function init(){ensureUI();try{await refresh();if(profile){const {data}=await db.rpc('rainbow_pong_level_for_xp',{p_total_xp:profile.total_xp||0});previousLevel=data||1;}}catch(e){console.error('Shop initialization:',e);}setInterval(async()=>{try{await refresh();await watchLevels();}catch(e){console.warn(e);}},30000);setInterval(()=>document.querySelectorAll('[data-ends]').forEach(updateCountdown),1000);}
   const oldRefresh=window.__rpRefreshProgress;window.__rpRefreshProgress=async()=>{await refresh();await watchLevels();if(typeof oldRefresh==='function')await oldRefresh();};
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
