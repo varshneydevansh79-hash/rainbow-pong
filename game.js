@@ -624,7 +624,9 @@
     channel.on('presence', { event: 'sync' }, () => handlePresenceSync());
 
     channel.on('broadcast', { event: 'cosmetic-state' }, ({ payload }) => {
-      if (!payload?.playerId || !app.roomPlayers.some(p => p.player_id === payload.playerId)) return;
+      if (!payload?.playerId || !payload.cosmetics) return;
+      // Realtime can deliver this before refreshPlayers() finishes; the room channel
+      // itself scopes messages to this party, so keep the state immediately.
       app.roomCosmetics[payload.playerId] = sanitizePlayerCosmetics(payload.cosmetics);
       if (app.game) draw();
     });
@@ -3124,7 +3126,7 @@
     if (!equipped?.color) { rpTrailHistory.delete(index); return; }
     const x=b.x+ballSize/2, y=b.y+ballSize/2;
     let points=rpTrailHistory.get(index);
-    if(!points){points=[];rpTrailHistory.set(index,points);}
+    if(!points || points.ownerSide !== ownerSide){points=[];points.ownerSide=ownerSide;rpTrailHistory.set(index,points);}
     const last=points[points.length-1];
     if(!last || Math.hypot(x-last.x,y-last.y)>1.5) points.push({x,y});
     if(points.length>RP_TRAIL_LENGTH) points.splice(0,points.length-RP_TRAIL_LENGTH);
