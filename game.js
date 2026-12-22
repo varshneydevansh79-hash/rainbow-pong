@@ -3101,6 +3101,8 @@
   }
 
   const COUNTRY_BACKGROUND_PHOTOS = {
+    india: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Taj_Mahal%2C_India.jpg/1920px-Taj_Mahal%2C_India.jpg',
+    uae: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Burj_Khalifa.jpg/1920px-Burj_Khalifa.jpg',
     usa: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Statue_of_Liberty_from_front.jpg',
     japan: 'https://images.unsplash.com/photo-1779887609927-734b1cf1a768?auto=format&fit=crop&fm=jpg&q=85&w=2400',
     brazil: 'https://upload.wikimedia.org/wikipedia/commons/5/51/Christ_the_redeemer.jpg',
@@ -3118,8 +3120,15 @@
     if (!url) return null;
     if (!countryBackgroundImageCache[name]) {
       const image = new Image();
-      image.onload = () => { countryBackgroundImageCache[name] = image; };
-      image.onerror = () => { countryBackgroundImageCache[name] = false; };
+      image.onload = () => {
+        countryBackgroundImageCache[name] = image;
+        // Force the next game frame to repaint now that the photo is ready.
+        if (typeof render === 'function') render();
+      };
+      image.onerror = () => {
+        countryBackgroundImageCache[name] = false;
+        console.warn('Country background image failed to load:', name, url);
+      };
       countryBackgroundImageCache[name] = image;
       image.src = url;
     }
