@@ -1,14 +1,14 @@
 -- Rainbow Pong: initial Arena Background collection
--- Run once in Supabase SQL Editor. All backgrounds cost 75 RC.
+-- Run once in Supabase SQL Editor. All backgrounds cost 50 RC.
 alter table public.rp_shop_items
   add column if not exists collection text not null default 'featured';
 
 update public.rp_shop_items
-set collection='featured'
-where category='background' and (collection is null or collection='');
+set collection='featured', price=50
+where category='background';
 
 insert into public.rp_shop_items(name,category,collection,rarity,price,art_emoji,active)
-select v.name,'background',v.collection,'common',75,v.emoji,true
+select v.name,'background',v.collection,'common',50,v.emoji,true
 from (values
   ('Galaxy','featured','🌌'),
   ('Volcano','featured','🌋'),
