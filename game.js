@@ -3508,7 +3508,7 @@
   }
 
   const rpTrailHistory = new Map();
-  const RP_TRAIL_LENGTH = 18;
+  const RP_TRAIL_LENGTH = 30;
   const RP_UNCOMMON_TRAILS = {
     'Arctic Mist': { color:'#8bdcff', style:'mist' },
     'Aqua Ribbon': { color:'#22e6d0', style:'ribbon' },
@@ -3527,8 +3527,10 @@
     'Prism Flow': { color:'#e08cff', style:'prism' }
   };
   function drawEquippedBallTrail(b, index, ballSize) {
-    const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : null;
-    const equipped = ownerSide ? cosmeticsForSide(ownerSide).trail : null;
+    // Before the first paddle contact, attribute the moving serve to the side it came from.
+    // In bot matches both sides resolve to the local player's equipped cosmetic.
+    const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : (b.vx >= 0 ? 'LEFT' : 'RIGHT');
+    const equipped = cosmeticsForSide(ownerSide).trail;
     if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
     const equippedName = String(equipped?.name || '').trim().toLowerCase();
     const trailSpec = Object.entries(RP_UNCOMMON_TRAILS).find(([name]) => name.trim().toLowerCase() === equippedName)?.[1];
@@ -3562,23 +3564,27 @@
       for(let p=1;p<points.length;p++){const a=points[p-1],z=points[p],dx=z.x-a.x,dy=z.y-a.y;const n=p/points.length;ctx.moveTo(a.x,a.y);ctx.lineTo(a.x+dx*.42+Math.sin(p*7)*4,a.y+dy*.42+Math.cos(p*5)*4);ctx.lineTo(z.x,z.y);}
       ctx.stroke();
     }
-    const step=style==='mist'?3:2;
+    const step=style==='flowers'?1:style==='mist'?3:2;
     for(let p=1;p<points.length;p+=step){
       const pt=points[p],fade=p/(points.length-1),phase=p*2.4+(app.hue||0)*6;
       ctx.globalAlpha=fade*.75;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.shadowColor=color;ctx.shadowBlur=style==='mist'?10:6;
       if(style==='flowers'){
         // Five soft petals and a warm center; each flower fades as it gets older.
-        const fx=pt.x+Math.sin(phase)*2.5, fy=pt.y+Math.cos(phase)*2.5;
-        const petal=1.25+fade*.75;
-        ctx.save();ctx.translate(fx,fy);ctx.rotate(phase*.18);
-        ctx.globalAlpha=Math.pow(fade,1.45)*.88;
-        ctx.fillStyle='#ff9fca';ctx.shadowColor='#ff72b6';ctx.shadowBlur=5;
+        const fx=pt.x+Math.sin(phase)*1.2, fy=pt.y+Math.cos(phase)*1.2;
+        const petal=3.0+fade*1.1;
+        const flowerAlpha=Math.pow(fade,1.7);
+        ctx.save();ctx.translate(fx,fy);ctx.rotate(phase*.12);
+        ctx.globalAlpha=flowerAlpha;
+        ctx.fillStyle='#ff8fbe';ctx.strokeStyle='#ffd0e3';ctx.lineWidth=.65;
+        ctx.shadowColor='#ff69ad';ctx.shadowBlur=7;
         for(let k=0;k<5;k++){
           const a=(Math.PI*2*k/5)-Math.PI/2;
-          ctx.beginPath();ctx.ellipse(Math.cos(a)*petal*1.35,Math.sin(a)*petal*1.35,petal*.78,petal*1.15,a,0,Math.PI*2);ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(Math.cos(a)*petal*.88,Math.sin(a)*petal*.88,petal*.72,petal, a,0,Math.PI*2);
+          ctx.fill();ctx.stroke();
         }
-        ctx.globalAlpha=Math.pow(fade,1.45)*.95;ctx.fillStyle='#ffe6a1';ctx.shadowBlur=2;
-        ctx.beginPath();ctx.arc(0,0,petal*.58,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=flowerAlpha*.98;ctx.fillStyle='#ffe9a6';ctx.shadowColor='#ffd56b';ctx.shadowBlur=4;
+        ctx.beginPath();ctx.arc(0,0,petal*.43,0,Math.PI*2);ctx.fill();
         ctx.restore();
       }else if(style==='leaves'){
         ctx.save();ctx.translate(pt.x+Math.sin(phase)*5,pt.y+Math.cos(phase)*4);ctx.rotate(Math.sin(phase)*.8);ctx.beginPath();ctx.ellipse(0,0,4,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
