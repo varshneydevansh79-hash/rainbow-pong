@@ -61,6 +61,7 @@
         <button id="rp-shop-launch" class="account-button">SHOP</button>
         <button id="account-button" class="account-button">MY ACCOUNT</button>
         <button id="leaderboard-button" class="account-button">LEADERBOARD</button>
+        <button id="settings-button" class="settings-button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.2a3.8 3.8 0 1 0 0 7.6 3.8 3.8 0 0 0 0-7.6Z"/><path d="m19.4 13.5 1.1.9-1.1 1.9-1.4-.5a7.7 7.7 0 0 1-1.4.8l-.2 1.5h-2.2l-.4-1.4a7.7 7.7 0 0 1-1.6 0l-.8 1.2-1.9-1.1.5-1.4a7.7 7.7 0 0 1-.8-1.4l-1.5-.2v-2.2l1.4-.4a7.7 7.7 0 0 1 0-1.6l-1.2-.8 1.1-1.9 1.4.5a7.7 7.7 0 0 1 1.4-.8l.2-1.5h2.2l.4 1.4a7.7 7.7 0 0 1 1.6 0l.8-1.2 1.9 1.1-.5 1.4a7.7 7.7 0 0 1 .8 1.4l1.5.2v2.2l-1.4.4a7.7 7.7 0 0 1 0 1.5Z"/></svg></button>
         <button id="help-button" class="help-button" aria-label="Help and instructions">?</button>
       </div>
     </header>
@@ -270,6 +271,25 @@
       <button id="gameover-menu-button" class="account-button">MAIN MENU</button>
     </div>
   </section>
+  <div id="settings-overlay" class="settings-overlay" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <section class="settings-panel">
+      <header class="settings-heading">
+        <div><p class="eyebrow">GAME PREFERENCES</p><h2 id="settings-title">SETTINGS</h2></div>
+        <button id="settings-close" class="settings-close" type="button" aria-label="Close settings">×</button>
+      </header>
+      <div class="settings-option">
+        <div class="settings-option-copy">
+          <strong>TOUCH DRAG</strong>
+          <p>Drag on the game field with your mouse or finger to move your paddle. Keyboard controls remain available when this is off.</p>
+          <span id="touch-drag-status" class="settings-status">Enabled</span>
+        </div>
+        <label class="settings-switch" aria-label="Enable Touch Drag">
+          <input id="touch-drag-toggle" type="checkbox" role="switch">
+          <span class="settings-switch-track"></span>
+        </label>
+      </div>
+    </section>
+  </div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
