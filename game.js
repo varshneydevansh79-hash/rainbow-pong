@@ -3280,11 +3280,6 @@
       ctx.shadowBlur = 0;
     });
 
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 13px Arial';
-    ctx.fillText('P1', cx - r * .55, cy + 5);
-    ctx.fillText('P2', cx + r * .55, cy + 5);
     if (g.countdown > 0) {
       ctx.font = 'bold 48px Arial';
       ctx.fillStyle = 'white';
