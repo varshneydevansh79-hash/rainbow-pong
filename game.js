@@ -2958,6 +2958,148 @@
     }
     ctx.restore();
   }
+  function drawCountryLandmarkScene(name) {
+    const ground = H * .84;
+    const glow = (x,y,r,color) => {
+      const g = ctx.createRadialGradient(x,y,1,x,y,r);
+      g.addColorStop(0,color); g.addColorStop(1,'rgba(0,0,0,0)');
+      ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+    };
+    const polygon = (points, color) => {
+      ctx.fillStyle=color;ctx.beginPath();
+      points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+      ctx.closePath();ctx.fill();
+    };
+    const line = (points,color,width=3) => {
+      ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';
+      ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.stroke();
+    };
+    ctx.save();
+    glow(W*.78,H*.2,Math.min(W,H)*.22,'rgba(255,205,132,.22)');
+    ctx.fillStyle='rgba(5,10,24,.28)';ctx.fillRect(0,ground,W,H-ground);
+    for(let i=0;i<12;i++){
+      const x=i*W/11, bh=H*(.12+((i*17)%13)/100);
+      ctx.fillStyle='rgba(8,14,30,.48)';ctx.fillRect(x,ground-bh,W/18,bh);
+    }
+    if(name==='usa'){
+      // Statue of Liberty: crown, torch arm, robe and pedestal.
+      const x=W*.5, base=ground*.98, scale=H/500;
+      glow(x-W*.02,H*.28,65,'rgba(89,190,255,.22)');
+      polygon([[x-48*scale,base],[x+48*scale,base],[x+34*scale,base-72*scale],[x-30*scale,base-72*scale]],'#536a83');
+      polygon([[x-28*scale,base-72*scale],[x+27*scale,base-72*scale],[x+17*scale,base-205*scale],[x-15*scale,base-205*scale]],'#8ba9b7');
+      polygon([[x-15*scale,base-205*scale],[x+15*scale,base-205*scale],[x+9*scale,base-232*scale],[x-9*scale,base-232*scale]],'#a9c5c9');
+      line([[x-5*scale,base-195*scale],[x-52*scale,base-145*scale],[x-83*scale,base-175*scale]],'#9bb8c5',9*scale);
+      line([[x+5*scale,base-195*scale],[x+43*scale,base-255*scale],[x+65*scale,base-282*scale]],'#9bb8c5',9*scale);
+      glow(x+66*scale,base-292*scale,25*scale,'rgba(255,207,105,.55)');
+      ctx.fillStyle='#ffd27d';ctx.beginPath();ctx.arc(x+66*scale,base-292*scale,7*scale,0,Math.PI*2);ctx.fill();
+      for(let i=0;i<7;i++){const a=Math.PI+i*Math.PI/6;line([[x+66*scale,base-292*scale],[x+66*scale+Math.cos(a)*16*scale,base-292*scale+Math.sin(a)*16*scale]],'#ffd27d',2*scale);}
+      polygon([[x-14*scale,base-234*scale],[x+14*scale,base-234*scale],[x+10*scale,base-250*scale],[x-10*scale,base-250*scale]],'#b7d1d7');
+      line([[x-10*scale,base-246*scale],[x-18*scale,base-260*scale],[x-8*scale,base-254*scale],[x,base-268*scale],[x+8*scale,base-254*scale],[x+18*scale,base-260*scale],[x+10*scale,base-246*scale]],'#b7d1d7',3*scale);
+      polygon([[x-42*scale,base],[x+42*scale,base],[x+42*scale,base-12*scale],[x-42*scale,base-12*scale]],'#c3d1d5');
+    } else if(name==='japan'){
+      // Mount Fuji and a lit pagoda in the foreground.
+      glow(W*.78,H*.19,75,'rgba(255,164,175,.2)');
+      polygon([[W*.08,ground],[W*.28,H*.34],[W*.48,ground]],'#233d5d');
+      polygon([[W*.28,H*.34],[W*.36,H*.49],[W*.43,H*.43],[W*.48,ground],[W*.08,ground]],'#304e70');
+      polygon([[W*.28,H*.34],[W*.235,H*.43],[W*.28,H*.405],[W*.32,H*.45],[W*.36,H*.49],[W*.34,H*.39]],'#e8f1f5');
+      const x=W*.72,y=ground;
+      for(let k=0;k<3;k++){const yy=y-k*H*.105,w=W*(.19-k*.035);ctx.fillStyle=k===1?'#a94d4c':'#733c49';ctx.fillRect(x-w/2,yy-H*.085,w,H*.085);polygon([[x-w*.62,yy-H*.085],[x,yy-H*.15],[x+w*.62,yy-H*.085]],'#d9a36f');}
+      ctx.fillStyle='#e5c28c';ctx.fillRect(x-W*.025,ground-H*.28,W*.05,H*.28);
+      line([[x,ground-H*.42],[x,ground-H*.49]],'#f2d39c',3);
+    } else if(name==='brazil'){
+      // Christ the Redeemer silhouette on a green mountain ridge.
+      polygon([[0,ground],[W*.22,H*.58],[W*.42,H*.74],[W*.62,H*.55],[W*.82,H*.69],[W,ground],[W,H],[0,H]],'#123d3c');
+      const x=W*.51,y=H*.43;
+      glow(x,y,70,'rgba(255,202,126,.18)');
+      ctx.fillStyle='#d6d6c8';ctx.fillRect(x-8,y-5,16,H*.25);
+      ctx.beginPath();ctx.arc(x,y-15,10,0,Math.PI*2);ctx.fill();
+      line([[x,y+8],[x-W*.17,y-H*.025]],'#e6e1d3',10);
+      line([[x,y+8],[x+W*.17,y-H*.025]],'#e6e1d3',10);
+      line([[x,y+H*.18],[x-W*.045,y+H*.29]],'#c4c9c4',9);
+      line([[x,y+H*.18],[x+W*.045,y+H*.29]],'#c4c9c4',9);
+    } else if(name==='mexico'){
+      // Chichen Itza's stepped El Castillo pyramid.
+      const x=W*.5,base=ground,top=H*.27;
+      polygon([[x,top],[x-W*.25,base],[x+W*.25,base]],'#bd9564');
+      for(let k=0;k<8;k++){const yy=top+(base-top)*(k/8),half=W*(.018+.22*k/8);line([[x-half,yy],[x+half,yy]],'#e0bd8b',2);}
+      ctx.fillStyle='#694c38';ctx.fillRect(x-W*.045,base-H*.25,W*.09,H*.25);
+      for(let k=0;k<5;k++){const yy=base-H*(.05+k*.045),half=W*(.035-k*.005);polygon([[x-half,yy],[x+half,yy],[x+half*.72,yy-H*.035],[x-half*.72,yy-H*.035]],'#d8b78a');}
+      glow(W*.82,H*.2,65,'rgba(255,190,112,.18)');
+    } else if(name==='spain'){
+      // Sagrada Familia's distinctive clustered spires.
+      const base=ground,x=W*.5;
+      ctx.fillStyle='#a88a70';ctx.fillRect(x-W*.24,base-H*.34,W*.48,H*.34);
+      for(let i=0;i<6;i++){const sx=x-W*.2+i*W*.08,ht=H*(.38+(i%3)*.08);
+        ctx.fillStyle=i%2?'#c5a789':'#92785f';ctx.fillRect(sx-W*.022,base-ht,W*.044,ht);
+        polygon([[sx-W*.022,base-ht],[sx,base-ht-H*.09],[sx+W*.022,base-ht]],'#dfc19a');
+        ctx.fillStyle='#26334a';ctx.beginPath();ctx.arc(sx,base-H*.16,W*.018,Math.PI,0);ctx.fill();
+      }
+      for(let i=0;i<5;i++){const sx=x-W*.19+i*W*.095;ctx.fillStyle='#283449';ctx.beginPath();ctx.arc(sx,base-H*.12,W*.018,Math.PI,0);ctx.fill();}
+      glow(x,H*.25,75,'rgba(255,183,112,.17)');
+    } else if(name==='france'){
+      // Eiffel Tower with its four splayed legs and iron cross-bracing.
+      const x=W*.5,top=H*.13,base=ground;
+      glow(x,H*.27,80,'rgba(255,185,112,.18)');
+      line([[x,top],[x-W*.16,base],[x+W*.16,base]],'#b7c5d1',7);
+      line([[x-W*.095,H*.55],[x+W*.095,H*.55]],'#d5dce2',6);
+      line([[x-W*.135,H*.78],[x+W*.135,H*.78]],'#d5dce2',6);
+      line([[x-W*.095,H*.55],[x+W*.095,H*.78],[x-W*.135,H*.78],[x+W*.135,H*.55]],'#7e9aae',3);
+      line([[x-W*.16,base],[x+W*.16,base]],'#d5dce2',6);
+      line([[x-W*.1,H*.55],[x+W*.1,H*.78],[x-W*.16,base],[x+W*.16,base]],'#8da5b6',2);
+      line([[x,top],[x,H*.07]],'#e9d6a7',3);
+    } else if(name==='portugal'){
+      // Belém Tower beside the Tagus river.
+      const x=W*.52,base=ground;
+      ctx.fillStyle='rgba(43,116,151,.5)';ctx.fillRect(0,H*.72,W,H*.28);
+      ctx.fillStyle='#c8b28f';ctx.fillRect(x-W*.1,base-H*.48,W*.2,H*.48);
+      ctx.fillStyle='#e0c9a4';ctx.fillRect(x-W*.14,base-H*.54,W*.28,H*.08);
+      ctx.fillRect(x-W*.13,base-H*.67,W*.26,H*.13);
+      polygon([[x-W*.15,base-H*.67],[x,base-H*.78],[x+W*.15,base-H*.67]],'#b99b73');
+      ctx.fillStyle='#725c4b';ctx.fillRect(x-W*.025,base-H*.17,W*.05,H*.17);
+      for(let i=0;i<3;i++){ctx.fillStyle='#5c7180';ctx.fillRect(x-W*.07+i*W*.07,base-H*.42,W*.025,H*.055);}
+      line([[0,H*.72],[W,H*.72]],'rgba(173,220,236,.6)',2);
+    } else if(name==='vatican city'){
+      // St Peter's Basilica: central dome, lantern, facade and colonnade.
+      const x=W*.5,base=ground;
+      ctx.fillStyle='#b8a58e';ctx.fillRect(x-W*.29,base-H*.3,W*.58,H*.3);
+      for(let i=0;i<9;i++){const px=x-W*.26+i*W*.065;ctx.fillStyle='#e0cfb7';ctx.fillRect(px,base-H*.27,W*.022,H*.25);}
+      ctx.fillStyle='#d7c4a8';ctx.fillRect(x-W*.34,base-H*.34,W*.68,H*.06);
+      ctx.beginPath();ctx.ellipse(x,base-H*.39,W*.14,H*.13,0,Math.PI,0);ctx.fillStyle='#c7b293';ctx.fill();
+      ctx.fillRect(x-W*.14,base-H*.4,W*.28,H*.08);
+      ctx.fillStyle='#e0cfb7';ctx.fillRect(x-W*.055,base-H*.55,W*.11,H*.16);
+      ctx.beginPath();ctx.ellipse(x,base-H*.55,W*.055,H*.09,0,Math.PI,0);ctx.fill();
+      ctx.fillRect(x-W*.018,base-H*.67,W*.036,H*.12);
+      line([[x,base-H*.72],[x,base-H*.78]],'#f3dfb8',3);
+      for(const side of [-1,1]){ctx.fillStyle='#9e8a73';ctx.fillRect(x+side*W*.36-W*.012,base-H*.2,W*.024,H*.2);ctx.beginPath();ctx.ellipse(x+side*W*.36,base-H*.2,W*.035,H*.025,0,Math.PI,0);ctx.fill();}
+    } else if(name==='canada'){
+      // CN Tower and Toronto skyline.
+      const x=W*.52,base=ground;
+      for(let i=0;i<10;i++){const bx=i*W/9,bh=H*(.18+(i*19%31)/100);ctx.fillStyle='#203e58';ctx.fillRect(bx,base-bh,W*.07,bh);}
+      polygon([[x-W*.018,base],[x+W*.018,base],[x+W*.009,H*.32],[x-W*.009,H*.32]],'#c2d0d8');
+      ctx.fillStyle='#e2e9ed';ctx.fillRect(x-W*.065,H*.34,W*.13,H*.035);
+      ctx.beginPath();ctx.ellipse(x,H*.34,W*.065,H*.025,0,0,Math.PI*2);ctx.fill();
+      ctx.fillRect(x-W*.025,H*.25,W*.05,H*.09);
+      polygon([[x-W*.025,H*.25],[x,H*.1],[x+W*.025,H*.25]],'#d8e1e8');
+      line([[x,H*.1],[x,H*.035]],'#e8eff2',2);
+      glow(x,H*.34,45,'rgba(111,205,255,.2)');
+    } else if(name==='england'){
+      // Elizabeth Tower (Big Ben) and the Palace of Westminster.
+      const x=W*.66,base=ground;
+      ctx.fillStyle='#27384a';ctx.fillRect(W*.08,base-H*.34,W*.84,H*.34);
+      for(let i=0;i<8;i++){const bx=W*(.1+i*.105);ctx.fillStyle='#9b8b78';ctx.fillRect(bx,base-H*.3,W*.075,H*.3);polygon([[bx-W*.005,base-H*.3],[bx+W*.0375,base-H*.38],[bx+W*.08,base-H*.3]],'#c5b092');}
+      ctx.fillStyle='#c8b99f';ctx.fillRect(x-W*.065,base-H*.72,W*.13,H*.72);
+      ctx.fillStyle='#e0d1b5';ctx.fillRect(x-W*.08,base-H*.76,W*.16,H*.05);
+      polygon([[x-W*.07,base-H*.76],[x,base-H*.9],[x+W*.07,base-H*.76]],'#8e806d');
+      ctx.fillStyle='#e8d8b9';ctx.beginPath();ctx.arc(x,base-H*.63,W*.045,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle='#42546a';ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,base-H*.63,W*.037,0,Math.PI*2);ctx.stroke();
+      line([[x,base-H*.63],[x,base-H*.685]],'#42546a',2);
+      line([[x,base-H*.63],[x+W*.022,base-H*.61]],'#42546a',2);
+      line([[x,base-H*.9],[x,base-H*.95]],'#d9c9aa',3);
+      glow(x,H*.2,55,'rgba(255,194,125,.15)');
+    }
+    ctx.restore();
+  }
+
   function drawEquippedBackground() {
     const background = localEquippedCosmetics().background;
     if (!background) return;
@@ -2969,7 +3111,12 @@
       'cyber city':['#07152d','#14265a','#090b20'], ocean:['#062b50','#087c9a','#03172e'],
       'enchanted forest':['#061c1a','#124b35','#071322'], sunset:['#35134f','#bd4e62','#f49a50'],
       desert:['#4a241d','#bd6d35','#f0b75e'], downtown:['#101c35','#263c58','#090f20'],
-      india:['#381b39','#b95b38','#e5a65b'], uae:['#0a1835','#174d73','#090e25']
+      india:['#381b39','#b95b38','#e5a65b'], uae:['#0a1835','#174d73','#090e25'],
+      usa:['#071a35','#28577b','#d18a58'], japan:['#172747','#7d526d','#e6a78e'],
+      brazil:['#063c37','#087b62','#e4b65f'], mexico:['#172e35','#6e563c','#d9a65e'],
+      spain:['#301b32','#a64c48','#e5a56d'], france:['#17294a','#596b8b','#e5b17b'],
+      portugal:['#0d354b','#287c9b','#e2b77d'], 'vatican city':['#242b43','#8b806f','#d6bd91'],
+      canada:['#102943','#38617b','#c58c7b'], england:['#17243b','#526176','#c4a889']
     };
     const colors = palettes[name] || ['#10152b','#26345a','#080d1b'];
     colors.forEach((color,i)=>gradient.addColorStop(i/2,color));
@@ -3024,6 +3171,8 @@
       ctx.fillStyle=name==='india'?'#43202c':'#9b4d2d';ctx.beginPath();ctx.moveTo(0,H*.76);ctx.quadraticCurveTo(W*.25,H*.56,W*.52,H*.76);ctx.quadraticCurveTo(W*.78,H*.94,W,H*.68);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
       if(name==='india'){ctx.fillStyle='#f0d8bd';ctx.fillRect(W*.39,H*.48,W*.22,H*.2);ctx.fillRect(W*.46,H*.38,W*.08,H*.1);ctx.beginPath();ctx.arc(W*.5,H*.38,W*.04,Math.PI,0);ctx.fill();ctx.fillRect(W*.35,H*.56,W*.04,H*.12);ctx.fillRect(W*.61,H*.56,W*.04,H*.12);}
       else {ctx.fillStyle='#ffd28a';ctx.beginPath();ctx.arc(W*.78,H*.22,25,0,Math.PI*2);ctx.fill();}
+    } else if(['usa','japan','brazil','mexico','spain','france','portugal','vatican city','canada','england'].includes(name)){
+      drawCountryLandmarkScene(name);
     }
     ctx.restore();
   }
