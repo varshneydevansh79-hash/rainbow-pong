@@ -44,7 +44,7 @@
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',backgroundCollection='featured',pendingClaim=null,pendingLevels=[];
+  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     let launch=document.getElementById('rp-shop-launch');
