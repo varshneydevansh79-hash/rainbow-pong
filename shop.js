@@ -81,7 +81,19 @@
     const equippedTrail=inventory.find(i=>i.equipped && items.some(x=>x.id===i.item_id && x.category==='trail'));
     const trailItem=equippedTrail ? items.find(x=>x.id===equippedTrail.item_id) : null;
     const trailColors={Red:'#ef4444',Orange:'#f97316',Yellow:'#facc15',Green:'#22c55e',Blue:'#3b82f6',Indigo:'#4f46e5',Violet:'#8b5cf6'};
-    window.__rpEquippedTrail=trailItem?{id:trailItem.id,name:trailItem.name,color:trailColors[trailItem.name]||'#ffffff'}:null;
+    const equippedItem = category => {
+      const owned = inventory.find(i => i.equipped && items.some(x => x.id === i.item_id && x.category === category));
+      return owned ? items.find(x => x.id === owned.item_id) : null;
+    };
+    const backgroundItem = equippedItem('background');
+    const paddleItem = equippedItem('paddle');
+    window.__rpEquippedTrail=trailItem?{id:trailItem.id,name:trailItem.name,color:trailColors[trailItem.name]||`hsl(${(trailItem.name.length*47)%360} 95% 62%)`}:null;
+    window.__rpEquippedCosmetics = {
+      trail: window.__rpEquippedTrail,
+      background: backgroundItem ? {id:backgroundItem.id,name:backgroundItem.name,emoji:backgroundItem.art_emoji||'✨'} : null,
+      paddle: paddleItem ? {id:paddleItem.id,name:paddleItem.name,emoji:paddleItem.art_emoji||'🏓'} : null
+    };
+    window.dispatchEvent(new CustomEvent('rp-cosmetics-updated'));
     render();
   }
   function rarityClass(r){return 'rp-rarity-'+String(r||'common').toLowerCase();}
