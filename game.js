@@ -3104,13 +3104,13 @@
     india: 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Taj_Mahal,_India.jpg?width=1920',
     uae: 'https://commons.wikimedia.org/wiki/Special:FilePath/Burj_Khalifa_Dubai_UAE_(14323281776).jpg?width=1920',
     usa: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Statue_of_Liberty_from_front.jpg',
-    japan: 'https://images.unsplash.com/photo-1779887609927-734b1cf1a768?auto=format&fit=crop&fm=jpg&q=85&w=2400',
+    japan: 'https://commons.wikimedia.org/wiki/Special:FilePath/Mount_Fuji_from_Lake_Kawaguchi_s2.jpg?width=2400',
     brazil: 'https://upload.wikimedia.org/wikipedia/commons/5/51/Christ_the_redeemer.jpg',
     mexico: 'https://upload.wikimedia.org/wikipedia/commons/1/11/Chichen_%C4%B0tza_piramidi_2014-06-12_22-19.jpg',
     spain: 'https://cdn.futura-sciences.com/sources/images/Sagrada-Familia-Barcelone.jpg',
-    france: 'https://commons.wikimedia.org/wiki/Special:FilePath/Eiffel_Tower_in_Paris,_France.jpg?width=2000',
-    portugal: 'https://wmf.imgix.net/images/a2_PRT_Towr_Belem_JPEG_Hero_PRT_Towr_Belem.jpg?auto=format&fit=crop&w=2400&q=85',
-    'vatican city': 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/St._Peter%27s_Basilica_in_Vatican_City.jpg/1600px-St._Peter%27s_Basilica_in_Vatican_City.jpg',
+    france: 'https://commons.wikimedia.org/wiki/Special:FilePath/Eiffel_tower_paris_france.jpg?width=2400',
+    portugal: 'https://commons.wikimedia.org/wiki/Special:FilePath/Bel%C3%A9m_Tower_in_Lisbon.jpg?width=2400',
+    'vatican city': 'https://commons.wikimedia.org/wiki/Special:FilePath/St._Peter%27s_Basilica_in_Vatican_City.jpg?width=2400',
     canada: 'https://royalstockphoto.s3.amazonaws.com/wp-content/uploads/2018/04/28205944/x148x-Blue-Sky-Toronto-Canada-CN-Tower-.jpg',
     england: 'https://www.worldatlas.com/r/w1200/upload/41/d7/49/shutterstock-423423523.jpg'
   };
@@ -3122,8 +3122,10 @@
       const image = new Image();
       image.onload = () => {
         countryBackgroundImageCache[name] = image;
-        // Force the next game frame to repaint now that the photo is ready.
-        if (typeof render === 'function') render();
+        // Repaint the canvas immediately when the image becomes available.
+        if (typeof draw === 'function') draw();
+        else if (typeof render === 'function') render();
+        else if (typeof drawGame === 'function') drawGame();
       };
       image.onerror = () => {
         countryBackgroundImageCache[name] = false;
