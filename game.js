@@ -3130,7 +3130,9 @@
   function drawEquippedBackground() {
     const background = localEquippedCosmetics().background;
     if (!background) return;
-    const name = String(background.name || '').toLowerCase();
+    // Normalize names coming from older inventory records too (e.g. "Brazil 🇧🇷").
+    const rawName = String(background.name || '').toLowerCase().trim();
+    const name = rawName.replace(/[^a-z ]/g, '').replace(/\\s+/g, ' ').trim();
     const t = app.hue || 0;
 
     // Country collections use full-resolution landmark photography.
@@ -3221,7 +3223,8 @@
       if(name==='india'){ctx.fillStyle='#f0d8bd';ctx.fillRect(W*.39,H*.48,W*.22,H*.2);ctx.fillRect(W*.46,H*.38,W*.08,H*.1);ctx.beginPath();ctx.arc(W*.5,H*.38,W*.04,Math.PI,0);ctx.fill();ctx.fillRect(W*.35,H*.56,W*.04,H*.12);ctx.fillRect(W*.61,H*.56,W*.04,H*.12);}
       else {ctx.fillStyle='#ffd28a';ctx.beginPath();ctx.arc(W*.78,H*.22,25,0,Math.PI*2);ctx.fill();}
     } else if(['usa','japan','brazil','mexico','spain','france','portugal','vatican city','canada','england'].includes(name)){
-      drawCountryLandmarkScene(name);
+      // Do not fall back to the old low-detail landmark drawings. If a photo
+      // fails to load, keep the clean dark gradient rather than showing a sketch.
     }
     ctx.restore();
   }
