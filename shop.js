@@ -58,7 +58,7 @@
     if(document.getElementById('rp-shop-overlay'))return;
     const overlay=el('div');overlay.id='rp-shop-overlay';
     const win=el('section','rp-shop-window');win.setAttribute('role','dialog');win.setAttribute('aria-modal','true');win.setAttribute('aria-label','Rainbow Pong shop');
-    const head=el('div','rp-shop-head');head.append(el('h2','', 'RAINCOIN MARKET'));const close=el('button','rp-shop-close','×');close.setAttribute('aria-label','Close shop');head.append(close);
+    const head=el('div','rp-shop-head');head.append(el('h2','', 'PONG MARKET'));const close=el('button','rp-shop-close','×');close.setAttribute('aria-label','Close shop');head.append(close);
     const balance=el('div','rp-shop-balance','RAINCOINS: 0 RC');balance.id='rp-shop-balance';
     const controls=el('div','rp-shop-tabs');controls.id='rp-shop-tabs';
     const content=el('div');content.id='rp-shop-content';
