@@ -40,6 +40,8 @@
   #rp-claim-modal button{width:100%}
   .rp-notice{position:fixed;right:18px;top:80px;z-index:1200;max-width:310px;padding:14px 42px 14px 16px;border:1px solid #42e8f5;border-radius:12px;background:#121d35;box-shadow:0 10px 35px #0009;text-align:left}
   .rp-notice button{position:absolute;right:2px;top:2px;min-width:28px;width:28px;height:28px;padding:0;margin:0;background:transparent;color:white}
+  .rp-notice{transition:opacity .25s ease,transform .25s ease}
+  .rp-notice.rp-notice-hiding{opacity:0;transform:translateY(-8px);pointer-events:none}
   .rp-shop-filter{width:auto;min-height:38px;margin:4px;padding:8px 10px;background:#202c47;color:white}
   .rp-inventory-filters{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 16px}
   .rp-inventory-filters .rp-shop-filter{min-width:110px;border:1px solid #526080;border-radius:10px;font-weight:800;cursor:pointer}
@@ -187,8 +189,24 @@
     try{const {data,error}=await db.rpc('rp_equip_item',{p_item_id:id});if(error)throw error;await refresh();notice('Equipped.');}catch(e){notice(e.message||'Could not equip item.');}
   }
   function updateCountdown(node){const end=Date.parse(node.dataset.ends);if(!Number.isFinite(end)){node.textContent='Limited edition';return;}const ms=Math.max(0,end-Date.now());if(ms<=0){node.textContent='EXPIRED';return;}const total=Math.floor(ms/1000),d=Math.floor(total/86400),h=Math.floor(total%86400/3600),m=Math.floor(total%3600/60),s=total%60;node.textContent='ENDS IN '+[d,h,m,s].map(n=>String(n).padStart(2,'0')).join(':');}
+  let noticeDismissTimer=null;
   function notice(message){
-    let n=document.querySelector('.rp-notice');if(!n){n=el('div','rp-notice');document.body.append(n);}n.replaceChildren(document.createTextNode(message));const x=el('button','','×');x.addEventListener('click',()=>n.remove());n.append(x);
+    let n=document.querySelector('.rp-notice');
+    if(!n){n=el('div','rp-notice');document.body.append(n);}
+    if(noticeDismissTimer){clearTimeout(noticeDismissTimer);noticeDismissTimer=null;}
+    n.replaceChildren(document.createTextNode(message));
+    const x=el('button','','×');
+    x.setAttribute('aria-label','Dismiss notification');
+    x.addEventListener('click',()=>{if(noticeDismissTimer)clearTimeout(noticeDismissTimer);noticeDismissTimer=null;n.remove();});
+    n.append(x);
+    n.classList.remove('rp-notice-hiding');
+    n.setAttribute('role','status');
+    n.setAttribute('aria-live','polite');
+    noticeDismissTimer=setTimeout(()=>{
+      n.classList.add('rp-notice-hiding');
+      setTimeout(()=>{if(n.isConnected)n.remove();},250);
+      noticeDismissTimer=null;
+    },3000);
   }
   function showClaim(level,amount){
     const modal=document.getElementById('rp-claim-modal'),card=document.getElementById('rp-claim-card');card.replaceChildren(el('h2','','LEVEL UP!'),el('p','', 'You reached Level '+level+'!'),el('p','', 'You earned '+amount+' RC from this level up!'));
