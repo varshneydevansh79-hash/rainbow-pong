@@ -3100,11 +3100,60 @@
     ctx.restore();
   }
 
+  const COUNTRY_BACKGROUND_PHOTOS = {
+    usa: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Statue_of_Liberty_from_front.jpg',
+    japan: 'https://images.unsplash.com/photo-1779887609927-734b1cf1a768?auto=format&fit=crop&fm=jpg&q=85&w=2400',
+    brazil: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/Cristo_Redentor_R%C3%ADo_de_Janeiro.jpg/1600px-Cristo_Redentor_R%C3%ADo_de_Janeiro.jpg',
+    mexico: 'https://upload.wikimedia.org/wikipedia/commons/1/11/Chichen_%C4%B0tza_piramidi_2014-06-12_22-19.jpg',
+    spain: 'https://cdn.futura-sciences.com/sources/images/Sagrada-Familia-Barcelone.jpg',
+    france: 'https://commons.wikimedia.org/wiki/Special:FilePath/Eiffel_Tower_in_Paris,_France.jpg?width=2000',
+    portugal: 'https://wmf.imgix.net/images/a2_PRT_Towr_Belem_JPEG_Hero_PRT_Towr_Belem.jpg?auto=format&fit=crop&w=2400&q=85',
+    'vatican city': 'https://upload.wikimedia.org/wikipedia/commons/thumb/b/ba/St._Peter%27s_Basilica_in_Vatican_City.jpg/1600px-St._Peter%27s_Basilica_in_Vatican_City.jpg',
+    canada: 'https://royalstockphoto.s3.amazonaws.com/wp-content/uploads/2018/04/28205944/x148x-Blue-Sky-Toronto-Canada-CN-Tower-.jpg',
+    england: 'https://www.worldatlas.com/r/w1200/upload/41/d7/49/shutterstock-423423523.jpg'
+  };
+  const countryBackgroundImageCache = {};
+  function getCountryBackgroundImage(name) {
+    const url = COUNTRY_BACKGROUND_PHOTOS[name];
+    if (!url) return null;
+    if (!countryBackgroundImageCache[name]) {
+      const image = new Image();
+      image.onload = () => { countryBackgroundImageCache[name] = image; };
+      image.onerror = () => { countryBackgroundImageCache[name] = false; };
+      countryBackgroundImageCache[name] = image;
+      image.src = url;
+    }
+    const image = countryBackgroundImageCache[name];
+    return image && image.complete && image.naturalWidth > 0 ? image : null;
+  }
+
   function drawEquippedBackground() {
     const background = localEquippedCosmetics().background;
     if (!background) return;
     const name = String(background.name || '').toLowerCase();
     const t = app.hue || 0;
+
+    // Country collections use full-resolution landmark photography.
+    // Cover-crop to the game viewport and add a light darkening layer for gameplay contrast.
+    const countryPhoto = getCountryBackgroundImage(name);
+    if (COUNTRY_BACKGROUND_PHOTOS[name]) {
+      if (countryPhoto) {
+        const scale = Math.max(W / countryPhoto.naturalWidth, H / countryPhoto.naturalHeight);
+        const dw = countryPhoto.naturalWidth * scale;
+        const dh = countryPhoto.naturalHeight * scale;
+        ctx.drawImage(countryPhoto, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        ctx.fillStyle = 'rgba(3,7,18,.34)';
+        ctx.fillRect(0, 0, W, H);
+      } else {
+        const fallback = ctx.createLinearGradient(0, 0, W, H);
+        fallback.addColorStop(0, '#101b32');
+        fallback.addColorStop(1, '#26334b');
+        ctx.fillStyle = fallback;
+        ctx.fillRect(0, 0, W, H);
+      }
+      return;
+    }
+
     const gradient = ctx.createLinearGradient(0, 0, W, H);
     const palettes = {
       galaxy:['#080b2d','#25104b','#08091b'], volcano:['#170b12','#512016','#100b12'],
