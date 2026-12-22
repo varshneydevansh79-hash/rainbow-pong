@@ -3101,8 +3101,8 @@
   }
 
   const COUNTRY_BACKGROUND_PHOTOS = {
-    india: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1e/Taj_Mahal%2C_India.jpg/1920px-Taj_Mahal%2C_India.jpg',
-    uae: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/3e/Burj_Khalifa.jpg/1920px-Burj_Khalifa.jpg',
+    india: 'https://commons.wikimedia.org/wiki/Special:FilePath/The_Taj_Mahal,_India.jpg?width=1920',
+    uae: 'https://commons.wikimedia.org/wiki/Special:FilePath/Burj_Khalifa_Dubai_UAE_(14323281776).jpg?width=1920',
     usa: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Statue_of_Liberty_from_front.jpg',
     japan: 'https://images.unsplash.com/photo-1779887609927-734b1cf1a768?auto=format&fit=crop&fm=jpg&q=85&w=2400',
     brazil: 'https://upload.wikimedia.org/wikipedia/commons/5/51/Christ_the_redeemer.jpg',
