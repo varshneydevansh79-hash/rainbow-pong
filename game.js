@@ -3509,11 +3509,26 @@
 
   const rpTrailHistory = new Map();
   const RP_TRAIL_LENGTH = 18;
+  const RP_UNCOMMON_TRAILS = {
+    'Arctic Mist': { color:'#8bdcff', style:'mist' },
+    'Aqua Ribbon': { color:'#22e6d0', style:'ribbon' },
+    'Starlight': { color:'#ff72d2', style:'sparkle' },
+    "Nature's Path": { color:'#8fe66b', style:'leaves' },
+    'Crystal Shards': { color:'#56baff', style:'crystal' },
+    'Ember Rush': { color:'#ff8a32', style:'embers' },
+    'Silverline': { color:'#dce7f5', style:'silver' },
+    'Bubble Pop': { color:'#42dff5', style:'bubbles' },
+    'Sunset Flow': { color:'#ff987d', style:'wave' },
+    'Purple Haze': { color:'#ae79ff', style:'ribbon' },
+    'Emerald Flow': { color:'#55e6a2', style:'double' },
+    'Static Pulse': { color:'#65aaff', style:'electric' },
+    'Rose Stardust': { color:'#ff8cae', style:'sparkle' },
+    'Aqua Splash': { color:'#39cfff', style:'splash' },
+    'Prism Flow': { color:'#e08cff', style:'prism' }
+  };
   function drawEquippedBallTrail(b, index, ballSize) {
     const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : null;
     const equipped = ownerSide ? cosmeticsForSide(ownerSide).trail : null;
-    // Do not display or accumulate a trail during the round-start countdown.
-    // This prevents any stale streak from appearing behind the stationary ball.
     if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
     if (!equipped?.color) { rpTrailHistory.delete(index); return; }
     const x=b.x+ballSize/2, y=b.y+ballSize/2;
@@ -3523,20 +3538,48 @@
     if(!last || Math.hypot(x-last.x,y-last.y)>1.5) points.push({x,y});
     if(points.length>RP_TRAIL_LENGTH) points.splice(0,points.length-RP_TRAIL_LENGTH);
     if(points.length<2)return;
+    const spec=RP_UNCOMMON_TRAILS[equipped.name] || {color:equipped.color,style:'solid'};
+    const color=spec.color || equipped.color;
+    const style=spec.style;
     ctx.save();
-    ctx.lineCap='round';
-    ctx.lineJoin='round';
-    for(let p=1;p<points.length;p++){
-      const fade=p/(points.length-1);
-      ctx.globalAlpha=fade*0.72;
-      ctx.strokeStyle=equipped.color;
-      ctx.lineWidth=1.5+fade*5;
-      ctx.shadowBlur=7*fade;
-      ctx.shadowColor=equipped.color;
+    ctx.lineCap='round';ctx.lineJoin='round';
+    const stroke=(width,alpha,strokeColor=color,blur=0,offset=0)=>{
+      ctx.globalAlpha=alpha;ctx.strokeStyle=strokeColor;ctx.lineWidth=width;ctx.shadowBlur=blur;ctx.shadowColor=strokeColor;
       ctx.beginPath();
-      ctx.moveTo(points[p-1].x,points[p-1].y);
-      ctx.lineTo(points[p].x,points[p].y);
+      for(let p=1;p<points.length;p++){const a=points[p-1],z=points[p];if(p===1)ctx.moveTo(a.x+offset,a.y+offset);ctx.lineTo(z.x+offset,z.y+offset);}
       ctx.stroke();
+    };
+    stroke(style==='mist'?8:style==='silver'?2.2:4.2,0.28,color,style==='mist'?12:6);
+    if(style==='ribbon'||style==='double'||style==='wave'||style==='prism'){
+      stroke(2.2,0.68,style==='prism'?'#ff83cf':color,8,-3);
+      stroke(2.2,0.62,style==='prism'?'#69e7ff':color,8,3);
+    }
+    if(style==='electric'){
+      ctx.globalAlpha=.82;ctx.strokeStyle=color;ctx.lineWidth=2;ctx.shadowBlur=9;ctx.shadowColor=color;ctx.beginPath();
+      for(let p=1;p<points.length;p++){const a=points[p-1],z=points[p],dx=z.x-a.x,dy=z.y-a.y;const n=p/points.length;ctx.moveTo(a.x,a.y);ctx.lineTo(a.x+dx*.42+Math.sin(p*7)*4,a.y+dy*.42+Math.cos(p*5)*4);ctx.lineTo(z.x,z.y);}
+      ctx.stroke();
+    }
+    const step=style==='mist'?3:2;
+    for(let p=1;p<points.length;p+=step){
+      const pt=points[p],fade=p/(points.length-1),phase=p*2.4+(app.hue||0)*6;
+      ctx.globalAlpha=fade*.75;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.shadowColor=color;ctx.shadowBlur=style==='mist'?10:6;
+      if(style==='leaves'){
+        ctx.save();ctx.translate(pt.x+Math.sin(phase)*5,pt.y+Math.cos(phase)*4);ctx.rotate(Math.sin(phase)*.8);ctx.beginPath();ctx.ellipse(0,0,4,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
+      }else if(style==='crystal'){
+        ctx.beginPath();ctx.moveTo(pt.x,pt.y-4);ctx.lineTo(pt.x+3,pt.y);ctx.lineTo(pt.x,pt.y+4);ctx.lineTo(pt.x-3,pt.y);ctx.closePath();ctx.fill();
+      }else if(style==='embers'||style==='sparkle'){
+        const r=style==='embers'?1.5+fade:1.2+fade;
+        ctx.beginPath();ctx.arc(pt.x+Math.sin(phase)*3,pt.y+Math.cos(phase)*3,r,0,Math.PI*2);ctx.fill();
+        if(style==='sparkle'){ctx.globalAlpha=fade*.55;ctx.fillRect(pt.x-2,pt.y-.5,4,1);ctx.fillRect(pt.x-.5,pt.y-2,1,4);}
+      }else if(style==='bubbles'){
+        ctx.beginPath();ctx.arc(pt.x+Math.sin(phase)*3,pt.y+Math.cos(phase)*3,2+fade*1.5,0,Math.PI*2);ctx.stroke();
+      }else if(style==='splash'){
+        ctx.beginPath();ctx.ellipse(pt.x+Math.sin(phase)*3,pt.y+Math.cos(phase)*2,3,1.6,phase,0,Math.PI*2);ctx.fill();
+      }else if(style==='prism'){
+        ctx.fillStyle=['#ff7fbf','#ffd66b','#6de7ff'][p%3];ctx.beginPath();ctx.arc(pt.x,pt.y,1.8,0,Math.PI*2);ctx.fill();
+      }else if(style==='mist'){
+        ctx.beginPath();ctx.arc(pt.x,pt.y,2+fade*2,0,Math.PI*2);ctx.fill();
+      }
     }
     ctx.restore();
   }
