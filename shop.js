@@ -44,7 +44,7 @@
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
+  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',backgroundCollection='featured',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     let launch=document.getElementById('rp-shop-launch');
@@ -129,7 +129,7 @@
       specials.append(wheel,chests);
       return;
     }
-    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):available.filter(i=>i.category===view);
+    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):available.filter(i=>i.category===view);\n    if(view==='background'){\n      const filters=el('div','rp-shop-tabs');\n      [['featured','FEATURED'],['countries','COUNTRIES']].forEach(([key,label])=>{const b=el('button','rp-shop-filter'+(backgroundCollection===key?' active':''),label);b.addEventListener('click',()=>{backgroundCollection=key;render();});filters.append(b);});\n      body.append(filters);\n      list=list.filter(i=>(i.collection||'featured')===backgroundCollection);\n    }
     if(view==='inventory'){
       const filter=el('select','rp-shop-filter');
       [['az','A–Z'],['za','Z–A'],['new','Most recently bought'],['old','Oldest bought'],['rarity','Rarity'],['price','Most expensive']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o);});
