@@ -3110,7 +3110,7 @@
     spain: 'https://cdn.futura-sciences.com/sources/images/Sagrada-Familia-Barcelone.jpg',
     france: 'https://commons.wikimedia.org/wiki/Special:FilePath/Eiffel_tower_paris_france.jpg?width=2400',
     portugal: 'https://commons.wikimedia.org/wiki/Special:FilePath/Bel%C3%A9m_Tower_in_Lisbon.jpg?width=2400',
-    'vatican city': 'https://commons.wikimedia.org/wiki/Special:FilePath/St._Peter%27s_Basilica_in_Vatican_City.jpg?width=2400',
+    'vatican city': 'https://commons.wikimedia.org/wiki/Special:FilePath/St._Peter%27s_Basilica,_Vatican_City.jpg?width=2400',
     canada: 'https://royalstockphoto.s3.amazonaws.com/wp-content/uploads/2018/04/28205944/x148x-Blue-Sky-Toronto-Canada-CN-Tower-.jpg',
     england: 'https://www.worldatlas.com/r/w1200/upload/41/d7/49/shutterstock-423423523.jpg'
   };
