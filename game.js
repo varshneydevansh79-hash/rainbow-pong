@@ -3542,11 +3542,19 @@
     const isFlowerTrail=!!trailSpec && trailSpec.style==='flowers';
     // Flowers are emitted as separate particles, not at every animation frame.
     // Wider spacing prevents adjacent petals from merging into a rigid-looking bar.
-    const particleSpacing=isFlowerTrail?12:1.5;
-    if(!last || Math.hypot(x-last.x,y-last.y)>particleSpacing) points.push({x,y});
-    const maxPoints=isFlowerTrail?16:RP_TRAIL_LENGTH;
-    if(points.length>maxPoints) points.splice(0,points.length-maxPoints);
-    if(points.length<2)return;
+    const particleSpacing=isFlowerTrail?7:1.5;
+    const now=Date.now();
+    if(!last || Math.hypot(x-last.x,y-last.y)>particleSpacing) points.push(isFlowerTrail?{x,y,born:now}:{x,y});
+    if(isFlowerTrail){
+      // Time-based lifetime gives each flower a continuous fade instead of
+      // changing opacity in visible steps as the ball moves.
+      const lifetime=680;
+      while(points.length && now-(points[0].born||now)>lifetime) points.shift();
+      if(points.length>34) points.splice(0,points.length-34);
+    }else if(points.length>RP_TRAIL_LENGTH){
+      points.splice(0,points.length-RP_TRAIL_LENGTH);
+    }
+    if(points.length<(isFlowerTrail?1:2))return;
     const spec=trailSpec || {color:equipped.color,style:'solid'};
     const color=spec.color || equipped.color;
     const style=spec.style;
@@ -3570,15 +3578,18 @@
       ctx.stroke();
     }
     const step=style==='flowers'?1:style==='mist'?3:2;
-    for(let p=1;p<points.length;p+=step){
-      const pt=points[p],fade=p/(points.length-1),phase=p*2.4+(app.hue||0)*6;
+    for(let p=0;p<points.length;p+=(style==='flowers'?1:step)){
+      const pt=points[p];
+      const age=style==='flowers'?Math.max(0,now-(pt.born||now)):0;
+      const fade=style==='flowers'?Math.max(0,1-age/680):p/Math.max(1,points.length-1);
+      const phase=(pt.born||p*16)*0.003+(app.hue||0)*6;
       ctx.globalAlpha=fade*.75;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.shadowColor=color;ctx.shadowBlur=style==='mist'?10:6;
       if(style==='flowers'){
-        // Five soft petals and a warm center; each flower fades as it gets older.
-        const fx=pt.x+Math.sin(phase)*1.2, fy=pt.y+Math.cos(phase)*1.2;
+        // Flowers fade smoothly by elapsed time and drift gently as they disappear.
+        const drift=age/680;
+        const fx=pt.x+Math.sin(phase+drift*2)*1.8, fy=pt.y-drift*3+Math.cos(phase+drift)*1.2;
         const petal=3.0+fade*1.1;
-        // Newest flower near the ball is vivid; older flowers fade smoothly to zero.
-        const flowerAlpha=Math.pow(Math.max(0,Math.min(1,fade)),2.4)*0.92;
+        const flowerAlpha=Math.pow(fade,1.35)*0.96;
         ctx.save();ctx.translate(fx,fy);ctx.rotate(phase*.12);
         ctx.globalAlpha=flowerAlpha;
         ctx.fillStyle='#ff8fbe';ctx.strokeStyle='#ffd0e3';ctx.lineWidth=.65;
