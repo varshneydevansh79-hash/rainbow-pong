@@ -3527,99 +3527,132 @@
     'Prism Flow': { color:'#e08cff', style:'prism' }
   };
   function drawEquippedBallTrail(b, index, ballSize) {
-    // Before the first paddle contact, attribute the moving serve to the side it came from.
-    // In bot matches both sides resolve to the local player's equipped cosmetic.
     const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : (b.vx >= 0 ? 'LEFT' : 'RIGHT');
     const equipped = cosmeticsForSide(ownerSide).trail;
     if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
     const equippedName = String(equipped?.name || '').trim().toLowerCase();
     const trailSpec = Object.entries(RP_UNCOMMON_TRAILS).find(([name]) => name.trim().toLowerCase() === equippedName)?.[1];
     if (!equipped || (!equipped.color && !trailSpec)) { rpTrailHistory.delete(index); return; }
-    const x=b.x+ballSize/2, y=b.y+ballSize/2;
-    let points=rpTrailHistory.get(index);
-    if(!points || points.ownerSide !== ownerSide){points=[];points.ownerSide=ownerSide;rpTrailHistory.set(index,points);}
-    const last=points[points.length-1];
-    const isFlowerTrail=!!trailSpec && trailSpec.style==='flowers';
-    // Flowers are emitted as separate particles, not at every animation frame.
-    // Wider spacing prevents adjacent petals from merging into a rigid-looking bar.
-    const particleSpacing=isFlowerTrail?7:1.5;
-    const now=Date.now();
-    if(!last || Math.hypot(x-last.x,y-last.y)>particleSpacing) points.push(isFlowerTrail?{x,y,born:now}:{x,y});
-    if(isFlowerTrail){
-      // Time-based lifetime gives each flower a continuous fade instead of
-      // changing opacity in visible steps as the ball moves.
-      const lifetime=680;
-      while(points.length && now-(points[0].born||now)>lifetime) points.shift();
-      if(points.length>34) points.splice(0,points.length-34);
-    }else if(points.length>RP_TRAIL_LENGTH){
-      points.splice(0,points.length-RP_TRAIL_LENGTH);
+
+    const x=b.x+ballSize/2, y=b.y+ballSize/2, now=Date.now();
+    let particles=rpTrailHistory.get(index);
+    if(!particles || particles.ownerSide !== ownerSide){particles=[];particles.ownerSide=ownerSide;rpTrailHistory.set(index,particles);}
+    const style=trailSpec?.style || 'solid';
+    const isUncommon=!!trailSpec;
+    const last=particles[particles.length-1];
+    // Emit by traveled distance, but give every particle a real timestamp.
+    // This keeps the trail continuous at different frame rates and ball speeds.
+    const spacing=style==='flowers'?7:style==='leaves'||style==='splash'?8:9;
+    if(!last || Math.hypot(x-last.x,y-last.y)>spacing){
+      particles.push({x,y,born:now,seed:Math.random()*Math.PI*2});
     }
-    if(points.length<(isFlowerTrail?1:2))return;
-    const spec=trailSpec || {color:equipped.color,style:'solid'};
-    const color=spec.color || equipped.color;
-    const style=spec.style;
-    ctx.save();
-    ctx.lineCap='round';ctx.lineJoin='round';
-    const stroke=(width,alpha,strokeColor=color,blur=0,offset=0)=>{
-      ctx.globalAlpha=alpha;ctx.strokeStyle=strokeColor;ctx.lineWidth=width;ctx.shadowBlur=blur;ctx.shadowColor=strokeColor;
-      ctx.beginPath();
-      for(let p=1;p<points.length;p++){const a=points[p-1],z=points[p];if(p===1)ctx.moveTo(a.x+offset,a.y+offset);ctx.lineTo(z.x+offset,z.y+offset);}
-      ctx.stroke();
-    };
-    // Rose Stardust is made entirely of fading flower particles: no continuous line.
-    if(style!=='flowers') stroke(style==='mist'?8:style==='silver'?2.2:4.2,0.28,color,style==='mist'?12:6);
-    if(style==='ribbon'||style==='double'||style==='wave'||style==='prism'){
-      stroke(2.2,0.68,style==='prism'?'#ff83cf':color,8,-3);
-      stroke(2.2,0.62,style==='prism'?'#69e7ff':color,8,3);
-    }
-    if(style==='electric'){
-      ctx.globalAlpha=.82;ctx.strokeStyle=color;ctx.lineWidth=2;ctx.shadowBlur=9;ctx.shadowColor=color;ctx.beginPath();
-      for(let p=1;p<points.length;p++){const a=points[p-1],z=points[p],dx=z.x-a.x,dy=z.y-a.y;const n=p/points.length;ctx.moveTo(a.x,a.y);ctx.lineTo(a.x+dx*.42+Math.sin(p*7)*4,a.y+dy*.42+Math.cos(p*5)*4);ctx.lineTo(z.x,z.y);}
-      ctx.stroke();
-    }
-    const step=style==='flowers'?1:style==='mist'?3:2;
-    for(let p=0;p<points.length;p+=(style==='flowers'?1:step)){
-      const pt=points[p];
-      const age=style==='flowers'?Math.max(0,now-(pt.born||now)):0;
-      const fade=style==='flowers'?Math.max(0,1-age/680):p/Math.max(1,points.length-1);
-      const phase=(pt.born||p*16)*0.003+(app.hue||0)*6;
-      ctx.globalAlpha=fade*.75;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.shadowColor=color;ctx.shadowBlur=style==='mist'?10:6;
-      if(style==='flowers'){
-        // Flowers fade smoothly by elapsed time and drift gently as they disappear.
-        const drift=age/680;
-        const fx=pt.x+Math.sin(phase+drift*2)*1.8, fy=pt.y-drift*3+Math.cos(phase+drift)*1.2;
-        const petal=3.0+fade*1.1;
-        const flowerAlpha=Math.pow(fade,1.35)*0.96;
-        ctx.save();ctx.translate(fx,fy);ctx.rotate(phase*.12);
-        ctx.globalAlpha=flowerAlpha;
-        ctx.fillStyle='#ff8fbe';ctx.strokeStyle='#ffd0e3';ctx.lineWidth=.65;
-        ctx.shadowColor='#ff69ad';ctx.shadowBlur=4*flowerAlpha;
-        for(let k=0;k<5;k++){
-          const a=(Math.PI*2*k/5)-Math.PI/2;
-          ctx.beginPath();
-          ctx.ellipse(Math.cos(a)*petal*.88,Math.sin(a)*petal*.88,petal*.72,petal, a,0,Math.PI*2);
-          ctx.fill();ctx.stroke();
-        }
-        ctx.globalAlpha=flowerAlpha*.98;ctx.fillStyle='#ffe9a6';ctx.shadowColor='#ffd56b';ctx.shadowBlur=4;
-        ctx.beginPath();ctx.arc(0,0,petal*.43,0,Math.PI*2);ctx.fill();
-        ctx.restore();
-      }else if(style==='leaves'){
-        ctx.save();ctx.translate(pt.x+Math.sin(phase)*5,pt.y+Math.cos(phase)*4);ctx.rotate(Math.sin(phase)*.8);ctx.beginPath();ctx.ellipse(0,0,4,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
-      }else if(style==='crystal'){
-        ctx.beginPath();ctx.moveTo(pt.x,pt.y-4);ctx.lineTo(pt.x+3,pt.y);ctx.lineTo(pt.x,pt.y+4);ctx.lineTo(pt.x-3,pt.y);ctx.closePath();ctx.fill();
-      }else if(style==='embers'||style==='sparkle'){
-        const r=style==='embers'?1.5+fade:1.2+fade;
-        ctx.beginPath();ctx.arc(pt.x+Math.sin(phase)*3,pt.y+Math.cos(phase)*3,r,0,Math.PI*2);ctx.fill();
-        if(style==='sparkle'){ctx.globalAlpha=fade*.55;ctx.fillRect(pt.x-2,pt.y-.5,4,1);ctx.fillRect(pt.x-.5,pt.y-2,1,4);}
-      }else if(style==='bubbles'){
-        ctx.beginPath();ctx.arc(pt.x+Math.sin(phase)*3,pt.y+Math.cos(phase)*3,2+fade*1.5,0,Math.PI*2);ctx.stroke();
-      }else if(style==='splash'){
-        ctx.beginPath();ctx.ellipse(pt.x+Math.sin(phase)*3,pt.y+Math.cos(phase)*2,3,1.6,phase,0,Math.PI*2);ctx.fill();
-      }else if(style==='prism'){
-        ctx.fillStyle=['#ff7fbf','#ffd66b','#6de7ff'][p%3];ctx.beginPath();ctx.arc(pt.x,pt.y,1.8,0,Math.PI*2);ctx.fill();
-      }else if(style==='mist'){
-        ctx.beginPath();ctx.arc(pt.x,pt.y,2+fade*2,0,Math.PI*2);ctx.fill();
+    const lifetime=style==='mist'?850:style==='flowers'?680:style==='leaves'?900:style==='splash'?760:780;
+    while(particles.length && now-particles[0].born>lifetime) particles.shift();
+    if(particles.length>40) particles.splice(0,particles.length-40);
+
+    if(!isUncommon){
+      // Preserve the existing Common solid-color trail behavior.
+      if(particles.length<2)return;
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+      for(let p=1;p<particles.length;p++){
+        const a=particles[p-1],z=particles[p];
+        const alpha=Math.max(0,1-(now-z.born)/650)*0.7;
+        ctx.globalAlpha=alpha;ctx.strokeStyle=equipped.color;ctx.lineWidth=1.5+alpha*5;
+        ctx.shadowBlur=6*alpha;ctx.shadowColor=equipped.color;
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(z.x,z.y);ctx.stroke();
       }
+      ctx.restore();return;
+    }
+
+    const base=trailSpec.color || equipped.color;
+    const smooth=(v)=>Math.max(0,Math.min(1,v));
+    const drawStar=(r)=>{
+      ctx.beginPath();
+      for(let k=0;k<10;k++){
+        const a=-Math.PI/2+k*Math.PI/5,rr=k%2===0?r:r*.43;
+        const px=Math.cos(a)*rr,py=Math.sin(a)*rr;
+        if(k===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+      }
+      ctx.closePath();ctx.fill();
+    };
+    ctx.save();
+    for(let i=0;i<particles.length;i++){
+      const q=particles[i],age=Math.max(0,now-q.born),life=smooth(1-age/lifetime);
+      if(life<=0)continue;
+      const t=age/1000,seed=q.seed;
+      const fade=Math.pow(life,1.45);
+      const drift=age/lifetime;
+      const sway=Math.sin(t*5+seed);
+      const px=q.x,py=q.y;
+      ctx.save();
+      ctx.translate(px,py);
+      ctx.globalAlpha=fade;
+      ctx.shadowColor=base;
+      ctx.shadowBlur=style==='mist'?11*fade:style==='flowers'?4*fade:6*fade;
+      ctx.fillStyle=base;
+      ctx.strokeStyle=base;
+      ctx.lineWidth=1;
+
+      if(style==='flowers'){
+        const fx=sway*1.8,fy=-drift*3+Math.cos(t*4+seed)*1.2,petal=3.0+life*1.1;
+        ctx.translate(fx,fy);ctx.rotate(seed+t*.12);
+        ctx.fillStyle='#ff8fbe';ctx.strokeStyle='#ffd0e3';ctx.lineWidth=.65;
+        for(let k=0;k<5;k++){
+          const a=k*Math.PI*2/5-Math.PI/2;
+          ctx.beginPath();ctx.ellipse(Math.cos(a)*petal*.88,Math.sin(a)*petal*.88,petal*.72,petal,a,0,Math.PI*2);ctx.fill();ctx.stroke();
+        }
+        ctx.fillStyle='#ffe9a6';ctx.shadowColor='#ffd56b';ctx.beginPath();ctx.arc(0,0,petal*.43,0,Math.PI*2);ctx.fill();
+      }else if(style==='leaves'){
+        // Individual leaves tumble and flutter away from the ball.
+        ctx.translate(sway*7,-drift*13+Math.cos(t*4+seed)*3);
+        ctx.rotate(seed+t*3.8+sway*.45);
+        ctx.fillStyle=i%2?'#9bea70':'#62cf62';
+        ctx.beginPath();ctx.moveTo(0,-5);ctx.bezierCurveTo(6,-3,6,4,0,6);ctx.bezierCurveTo(-6,3,-5,-3,0,-5);ctx.fill();
+        ctx.strokeStyle='rgba(238,255,218,.8)';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(0,-4);ctx.quadraticCurveTo(1,1,0,5);ctx.stroke();
+      }else if(style==='splash'){
+        // Droplets arc outward, then a faint expanding ripple marks the splash.
+        const dx=sway*5,dy=-drift*17+drift*drift*8;
+        ctx.translate(dx,dy);
+        ctx.fillStyle='#75eaff';ctx.beginPath();ctx.ellipse(0,0,1.8+life,3.2+life*1.3,seed*.3,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=fade*.42;ctx.strokeStyle='#baf7ff';ctx.beginPath();ctx.ellipse(0,2+drift*3,2+drift*4,.8+drift,0,0,Math.PI*2);ctx.stroke();
+      }else if(style==='mist'){
+        const radius=2+drift*5;
+        ctx.translate(sway*3,-drift*6);ctx.globalAlpha=fade*.32;ctx.fillStyle='#b9efff';
+        ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill();
+      }else if(style==='ribbon'||style==='double'||style==='wave'){
+        // Detached soft silk-like wisps, rather than a hard line attached to the ball.
+        ctx.translate(sway*4,-drift*5);ctx.rotate(seed+t*1.4);
+        ctx.globalAlpha=fade*.62;ctx.fillStyle=base;
+        ctx.beginPath();ctx.ellipse(0,0,2.2+life*1.3,5+life*2,.25,0,Math.PI*2);ctx.fill();
+        if(style==='double'){ctx.globalAlpha=fade*.45;ctx.translate(4,-2);ctx.beginPath();ctx.ellipse(0,0,1.7+life,4+life,0,0,Math.PI*2);ctx.fill();}
+        if(style==='wave'){ctx.globalAlpha=fade*.55;ctx.strokeStyle='#ffd1b8';ctx.beginPath();ctx.arc(0,0,3+drift*3,.2,Math.PI*1.45);ctx.stroke();}
+      }else if(style==='sparkle'){
+        ctx.translate(sway*4,-drift*7);ctx.rotate(seed+t*1.5);ctx.fillStyle='#ffc1eb';drawStar(2.2+life*1.5);
+      }else if(style==='crystal'){
+        ctx.translate(sway*4,-drift*11);ctx.rotate(seed+t*2.2);ctx.fillStyle='#8bd8ff';
+        ctx.beginPath();ctx.moveTo(0,-5-life);ctx.lineTo(3+life,0);ctx.lineTo(0,5+life);ctx.lineTo(-2-life,0);ctx.closePath();ctx.fill();
+        ctx.globalAlpha=fade*.65;ctx.strokeStyle='#e5f8ff';ctx.beginPath();ctx.moveTo(0,-4);ctx.lineTo(0,4);ctx.stroke();
+      }else if(style==='embers'){
+        ctx.translate(sway*5,-drift*12);ctx.fillStyle=i%2?'#ffd06b':'#ff7b32';
+        ctx.beginPath();ctx.arc(0,0,1.1+life*1.5,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=fade*.55;ctx.beginPath();ctx.arc(-1,-2,2+life,Math.PI,Math.PI*2);ctx.stroke();
+      }else if(style==='silver'){
+        ctx.translate(sway*4,-drift*6);ctx.rotate(seed+t*2);ctx.fillStyle='#f4f8ff';drawStar(1.8+life*1.2);
+      }else if(style==='bubbles'){
+        ctx.translate(sway*5,-drift*15);ctx.strokeStyle='#baf8ff';ctx.lineWidth=1.1;
+        ctx.beginPath();ctx.arc(0,0,2+life*1.5,0,Math.PI*2);ctx.stroke();
+        ctx.globalAlpha=fade*.65;ctx.fillStyle='#e7fdff';ctx.beginPath();ctx.arc(-.7,-.8,.7,0,Math.PI*2);ctx.fill();
+      }else if(style==='embers'){
+        ctx.translate(sway*4,-drift*10);ctx.fillStyle='#ffad4f';ctx.beginPath();ctx.arc(0,0,2*life,0,Math.PI*2);ctx.fill();
+      }else if(style==='electric'){
+        ctx.translate(sway*3,-drift*5);ctx.rotate(seed);ctx.strokeStyle='#a9d7ff';ctx.lineWidth=1.2;
+        ctx.beginPath();ctx.moveTo(-3,-2);ctx.lineTo(0,0);ctx.lineTo(-1,2);ctx.lineTo(3,4);ctx.stroke();
+        ctx.fillStyle=base;ctx.beginPath();ctx.arc(0,0,1.2*life,0,Math.PI*2);ctx.fill();
+      }else if(style==='prism'){
+        ctx.translate(sway*4,-drift*8);ctx.rotate(seed+t*2);ctx.fillStyle=['#ff8bc8','#ffe07b','#72eaff'][i%3];
+        ctx.beginPath();ctx.moveTo(0,-3-life);ctx.lineTo(3+life,0);ctx.lineTo(0,3+life);ctx.lineTo(-3-life,0);ctx.closePath();ctx.fill();
+      }
+      ctx.restore();
     }
     ctx.restore();
   }
