@@ -189,6 +189,8 @@
     mouseX: W / 2,
     mouseY: H / 2,
     mouseActive: false,
+    touchDragEnabled: localStorage.getItem('rp-touch-drag') !== 'false',
+    pointerDragging: false,
 
     localInput: { up: false, down: false, left: false, right: false },
     remoteInput: { up: false, down: false, left: false, right: false },
@@ -4098,15 +4100,35 @@
     sendInput();
   });
 
-  ui.canvas.addEventListener('mousemove', e => {
+  const updatePointerPaddle = e => {
     const r = ui.canvas.getBoundingClientRect();
     app.mouseX = (e.clientX-r.left)*W/r.width;
-    app.mouseY = (e.clientY - r.top) * H / r.height;
+    app.mouseY = (e.clientY-r.top)*H/r.height;
     app.mouseActive = true;
+  };
+
+  ui.canvas.addEventListener('pointerdown', e => {
+    if (!app.touchDragEnabled || e.pointerType === 'touch') return;
+    if (e.button !== 0) return;
+    app.pointerDragging = true;
+    updatePointerPaddle(e);
+    try { ui.canvas.setPointerCapture(e.pointerId); } catch (_) {}
   });
 
-  ui.canvas.addEventListener('mouseleave', () => {
+  ui.canvas.addEventListener('pointermove', e => {
+    if (!app.touchDragEnabled || e.pointerType === 'touch' || !app.pointerDragging) return;
+    updatePointerPaddle(e);
+  });
+
+  const stopPointerDrag = () => {
+    app.pointerDragging = false;
     app.mouseActive = false;
+  };
+  ui.canvas.addEventListener('pointerup', stopPointerDrag);
+  ui.canvas.addEventListener('pointercancel', stopPointerDrag);
+  ui.canvas.addEventListener('lostpointercapture', stopPointerDrag);
+  ui.canvas.addEventListener('mouseleave', () => {
+    if (!app.pointerDragging) app.mouseActive = false;
   });
 
   ui.canvas.addEventListener('click', e => {
@@ -4119,29 +4141,67 @@
 
   ui.canvas.addEventListener('touchstart', e => {
     e.preventDefault();
-
-    if (e.touches[0]) {
-      const r = ui.canvas.getBoundingClientRect();
-      const touchX = e.touches[0].clientX;
-      const clickedRight = app.playerCount === 2 && touchX >= r.left + r.width / 2;
-      const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
-      if (modeActive(app.game, 'GUN MODE')) requestGunShoot(side);
-      else if (modeActive(app.game, 'FLAPPY BIRD')) flap(side.toLowerCase());
-      else {
-        app.mouseX = (touchX - r.left) * W / r.width;
-        app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
-        app.mouseActive = true;
-      }
+    if (!e.touches[0]) return;
+    const r = ui.canvas.getBoundingClientRect();
+    const touchX = e.touches[0].clientX;
+    const clickedRight = app.playerCount === 2 && touchX >= r.left + r.width / 2;
+    const side = app.room ? (app.isHost ? 'LEFT' : 'RIGHT') : (clickedRight ? 'RIGHT' : 'LEFT');
+    if (modeActive(app.game, 'GUN MODE')) requestGunShoot(side);
+    else if (modeActive(app.game, 'FLAPPY BIRD')) flap(side.toLowerCase());
+    else if (app.touchDragEnabled) {
+      app.mouseX = (touchX - r.left) * W / r.width;
+      app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
+      app.mouseActive = true;
     }
   }, { passive: false });
 
   ui.canvas.addEventListener('touchmove', e => {
-    if (e.touches[0] && !modeActive(app.game, 'FLAPPY BIRD')) {
+    if (app.touchDragEnabled && e.touches[0] && !modeActive(app.game, 'FLAPPY BIRD')) {
       const r = ui.canvas.getBoundingClientRect();
       app.mouseX=(e.touches[0].clientX-r.left)*W/r.width;
       app.mouseY = (e.touches[0].clientY - r.top) * H / r.height;
+      app.mouseActive = true;
     }
   }, { passive: true });
+
+  ui.canvas.addEventListener('touchend', e => {
+    if (!e.touches.length) app.mouseActive = false;
+  }, { passive: true });
+
+  // Settings panel and saved Touch Drag preference.
+  const settingsButton = document.getElementById('settings-button');
+  const settingsOverlay = document.getElementById('settings-overlay');
+  const touchDragToggle = document.getElementById('touch-drag-toggle');
+  const touchDragStatus = document.getElementById('touch-drag-status');
+  const syncTouchDragSetting = () => {
+    if (touchDragToggle) {
+      touchDragToggle.checked = app.touchDragEnabled;
+      touchDragToggle.setAttribute('aria-checked', String(app.touchDragEnabled));
+    }
+    if (touchDragStatus) touchDragStatus.textContent = app.touchDragEnabled ? 'Enabled' : 'Disabled';
+  };
+  const closeSettings = () => settingsOverlay?.classList.remove('open');
+  settingsButton?.addEventListener('click', () => {
+    syncTouchDragSetting();
+    settingsOverlay?.classList.add('open');
+  });
+  touchDragToggle?.addEventListener('change', () => {
+    app.touchDragEnabled = touchDragToggle.checked;
+    localStorage.setItem('rp-touch-drag', String(app.touchDragEnabled));
+    if (!app.touchDragEnabled) {
+      app.pointerDragging = false;
+      app.mouseActive = false;
+    }
+    syncTouchDragSetting();
+  });
+  document.getElementById('settings-close')?.addEventListener('click', closeSettings);
+  settingsOverlay?.addEventListener('click', e => {
+    if (e.target === settingsOverlay) closeSettings();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeSettings();
+  });
+  syncTouchDragSetting();
 
   // Remaining menu button connections.
   ui.leaveBtn?.addEventListener('click', () => {
