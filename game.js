@@ -3522,7 +3522,7 @@
     'Purple Haze': { color:'#ae79ff', style:'ribbon' },
     'Emerald Flow': { color:'#55e6a2', style:'double' },
     'Static Pulse': { color:'#65aaff', style:'electric' },
-    'Rose Stardust': { color:'#ff8cae', style:'sparkle' },
+    'Rose Stardust': { color:'#ff8cae', style:'flowers' },
     'Aqua Splash': { color:'#39cfff', style:'splash' },
     'Prism Flow': { color:'#e08cff', style:'prism' }
   };
@@ -3551,7 +3551,8 @@
       for(let p=1;p<points.length;p++){const a=points[p-1],z=points[p];if(p===1)ctx.moveTo(a.x+offset,a.y+offset);ctx.lineTo(z.x+offset,z.y+offset);}
       ctx.stroke();
     };
-    stroke(style==='mist'?8:style==='silver'?2.2:4.2,0.28,color,style==='mist'?12:6);
+    // Rose Stardust is made entirely of fading flower particles: no continuous line.
+    if(style!=='flowers') stroke(style==='mist'?8:style==='silver'?2.2:4.2,0.28,color,style==='mist'?12:6);
     if(style==='ribbon'||style==='double'||style==='wave'||style==='prism'){
       stroke(2.2,0.68,style==='prism'?'#ff83cf':color,8,-3);
       stroke(2.2,0.62,style==='prism'?'#69e7ff':color,8,3);
@@ -3565,7 +3566,21 @@
     for(let p=1;p<points.length;p+=step){
       const pt=points[p],fade=p/(points.length-1),phase=p*2.4+(app.hue||0)*6;
       ctx.globalAlpha=fade*.75;ctx.fillStyle=color;ctx.strokeStyle=color;ctx.shadowColor=color;ctx.shadowBlur=style==='mist'?10:6;
-      if(style==='leaves'){
+      if(style==='flowers'){
+        // Five soft petals and a warm center; each flower fades as it gets older.
+        const fx=pt.x+Math.sin(phase)*2.5, fy=pt.y+Math.cos(phase)*2.5;
+        const petal=1.25+fade*.75;
+        ctx.save();ctx.translate(fx,fy);ctx.rotate(phase*.18);
+        ctx.globalAlpha=Math.pow(fade,1.45)*.88;
+        ctx.fillStyle='#ff9fca';ctx.shadowColor='#ff72b6';ctx.shadowBlur=5;
+        for(let k=0;k<5;k++){
+          const a=(Math.PI*2*k/5)-Math.PI/2;
+          ctx.beginPath();ctx.ellipse(Math.cos(a)*petal*1.35,Math.sin(a)*petal*1.35,petal*.78,petal*1.15,a,0,Math.PI*2);ctx.fill();
+        }
+        ctx.globalAlpha=Math.pow(fade,1.45)*.95;ctx.fillStyle='#ffe6a1';ctx.shadowBlur=2;
+        ctx.beginPath();ctx.arc(0,0,petal*.58,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+      }else if(style==='leaves'){
         ctx.save();ctx.translate(pt.x+Math.sin(phase)*5,pt.y+Math.cos(phase)*4);ctx.rotate(Math.sin(phase)*.8);ctx.beginPath();ctx.ellipse(0,0,4,2,0,0,Math.PI*2);ctx.fill();ctx.restore();
       }else if(style==='crystal'){
         ctx.beginPath();ctx.moveTo(pt.x,pt.y-4);ctx.lineTo(pt.x+3,pt.y);ctx.lineTo(pt.x,pt.y+4);ctx.lineTo(pt.x-3,pt.y);ctx.closePath();ctx.fill();
