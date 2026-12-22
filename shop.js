@@ -130,12 +130,6 @@
       return;
     }
     let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):available.filter(i=>i.category===view);
-    if(view==='background'){
-      const filters=el('div','rp-shop-tabs');
-      [['featured','FEATURED'],['countries','COUNTRIES']].forEach(([key,label])=>{const b=el('button','rp-shop-filter'+(backgroundCollection===key?' active':''),label);b.addEventListener('click',()=>{backgroundCollection=key;render();});filters.append(b);});
-      body.append(filters);
-      list=list.filter(i=>(i.collection||'featured')===backgroundCollection);
-    }
     if(view==='inventory'){
       const filter=el('select','rp-shop-filter');
       [['az','A–Z'],['za','Z–A'],['new','Most recently bought'],['old','Oldest bought'],['rarity','Rarity'],['price','Most expensive']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o);});
