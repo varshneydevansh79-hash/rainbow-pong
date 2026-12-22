@@ -41,10 +41,13 @@
   .rp-notice{position:fixed;right:18px;top:80px;z-index:1200;max-width:310px;padding:14px 42px 14px 16px;border:1px solid #42e8f5;border-radius:12px;background:#121d35;box-shadow:0 10px 35px #0009;text-align:left}
   .rp-notice button{position:absolute;right:2px;top:2px;min-width:28px;width:28px;height:28px;padding:0;margin:0;background:transparent;color:white}
   .rp-shop-filter{width:auto;min-height:38px;margin:4px;padding:8px 10px;background:#202c47;color:white}
+  .rp-inventory-filters{display:flex;gap:10px;flex-wrap:wrap;margin:4px 0 16px}
+  .rp-inventory-filters .rp-shop-filter{min-width:110px;border:1px solid #526080;border-radius:10px;font-weight:800;cursor:pointer}
+  .rp-inventory-filters .rp-shop-filter.active{background:linear-gradient(100deg,#a855f7,#438bff);border-color:#8feaff;box-shadow:0 0 14px #438bff66}
   @media(max-width:600px){.rp-shop-window{padding:16px}.rp-shop-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.rp-shop-art{height:90px}}
   `;
   const style=document.createElement('style');style.textContent=css;document.head.append(style);
-  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',pendingClaim=null,pendingLevels=[];
+  let user=null,profile=null,items=[],inventory=[],tab='trail',view='home',inventoryFilter='trail',pendingClaim=null,pendingLevels=[];
   const el=(tag,cls,txt)=>{const n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n;};
   function ensureUI(){
     let launch=document.getElementById('rp-shop-launch');
@@ -129,12 +132,18 @@
       specials.append(wheel,chests);
       return;
     }
-    let list=view==='inventory'?inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean):available.filter(i=>i.category===view);
+    const ownedItems=inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean);
+    const list=view==='inventory'?ownedItems.filter(item=>item.category===inventoryFilter):available.filter(i=>i.category===view);
     if(view==='inventory'){
-      const filter=el('select','rp-shop-filter');
-      [['az','A–Z'],['za','Z–A'],['new','Most recently bought'],['old','Oldest bought'],['rarity','Rarity'],['price','Most expensive']].forEach(([v,t])=>{const o=el('option','',t);o.value=v;filter.append(o);});
-      filter.addEventListener('change',()=>{const v=filter.value;list.sort((a,b)=>v==='az'?a.name.localeCompare(b.name):v==='za'?b.name.localeCompare(a.name):v==='new'?new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0):v==='old'?new Date((inventory.find(x=>x.item_id===a.id)?.acquired_at)||0)-new Date((inventory.find(x=>x.item_id===b.id)?.acquired_at)||0):v==='rarity'?['common','uncommon','rare','epic','legendary','mythic'].indexOf(b.rarity)-['common','uncommon','rare','epic','legendary','mythic'].indexOf(a.rarity):Number(b.price)-Number(a.price));drawItems(body,list,true);});
-      body.append(filter);
+      const filters=el('div','rp-inventory-filters');
+      [['trail','TRAIL'],['background','BACKGROUND'],['paddle','PADDLE']].forEach(([value,label])=>{
+        const button=el('button','rp-shop-filter'+(inventoryFilter===value?' active':''),label);
+        button.type='button';
+        button.setAttribute('aria-pressed',String(inventoryFilter===value));
+        button.addEventListener('click',()=>{inventoryFilter=value;render();});
+        filters.append(button);
+      });
+      body.append(filters);
     }
     drawItems(body,list,view==='inventory');
   }
