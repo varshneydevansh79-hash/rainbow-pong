@@ -2934,13 +2934,42 @@
   function drawEquippedBackground() {
     const background = localEquippedCosmetics().background;
     if (!background) return;
-    const hue = cosmeticHue(background.name), gradient = ctx.createLinearGradient(0, 0, W, H);
-    gradient.addColorStop(0, `hsl(${hue} 42% 10%)`); gradient.addColorStop(1, `hsl(${(hue + 75) % 360} 48% 6%)`);
-    ctx.fillStyle = gradient; ctx.fillRect(0, 0, W, H);
-    ctx.save(); ctx.globalAlpha = .13; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.font = '26px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
-    const mark = background.emoji || '✨';
-    for (let y = 35; y < H; y += 82) for (let x = 35; x < W; x += 94) ctx.fillText(mark, x, y);
+    const name = String(background.name || '').toLowerCase();
+    const t = app.hue || 0;
+    const gradient = ctx.createLinearGradient(0, 0, W, H);
+    const palettes = {
+      galaxy:['#080b2d','#25104b','#08091b'], volcano:['#170b12','#512016','#100b12'],
+      'cyber city':['#07152d','#14265a','#090b20'], ocean:['#062b50','#087c9a','#03172e'],
+      'enchanted forest':['#061c1a','#124b35','#071322'], sunset:['#35134f','#bd4e62','#f49a50'],
+      desert:['#4a241d','#bd6d35','#f0b75e'], downtown:['#101c35','#263c58','#090f20'],
+      india:['#381b39','#b95b38','#e5a65b'], uae:['#0a1835','#174d73','#090e25']
+    };
+    const colors = palettes[name] || ['#10152b','#26345a','#080d1b'];
+    colors.forEach((color,i)=>gradient.addColorStop(i/2,color));
+    ctx.fillStyle=gradient; ctx.fillRect(0,0,W,H);
+    ctx.save();
+    if(name==='galaxy'){
+      for(let i=0;i<95;i++){const x=(i*137.5)%W,y=(i*73.7)%H,r=1+(i%3)*.55;ctx.globalAlpha=.35+((Math.sin(t*.05+i)*.5+.5)*.55);ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();}
+      ctx.globalAlpha=.22;ctx.fillStyle='#a65cff';ctx.shadowBlur=35;ctx.shadowColor='#a65cff';ctx.beginPath();ctx.ellipse(W*.52,H*.42,W*.34,35,-.25,0,Math.PI*2);ctx.fill();
+    } else if(name==='volcano'){
+      ctx.fillStyle='#21151a';ctx.beginPath();ctx.moveTo(0,H*.82);ctx.lineTo(W*.32,H*.22);ctx.lineTo(W*.48,H*.48);ctx.lineTo(W*.68,H*.2);ctx.lineTo(W,H*.83);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+      ctx.strokeStyle='#ff5b24';ctx.lineWidth=5;ctx.shadowBlur=20;ctx.shadowColor='#ff3b12';ctx.beginPath();ctx.moveTo(W*.32,H*.22);ctx.lineTo(W*.42,H*.34);ctx.lineTo(W*.48,H*.48);ctx.stroke();
+      ctx.globalAlpha=.55;for(let i=0;i<12;i++){ctx.fillStyle='#ff8b32';ctx.beginPath();ctx.arc((i*79+t*1.8)%W,H*.78+(i%3)*12,2+i%3,0,Math.PI*2);ctx.fill();}
+    } else if(name==='cyber city'||name==='downtown'||name==='uae'){
+      const base=H*.82;for(let i=0;i<18;i++){const x=i*W/17-8,bh=(.18+((i*37)%43)/100)*H;ctx.fillStyle=name==='uae'?'#102c4c':'#101a35';ctx.fillRect(x,base-bh,W/20,bh);for(let y=base-bh+10;y<base-8;y+=15)for(let xx=x+7;xx<x+W/20-4;xx+=12){ctx.fillStyle=(i+y+xx)%3?'#53eaff':'#ff4fd8';ctx.globalAlpha=.65;ctx.fillRect(xx,y,3,5);}}
+      if(name==='uae'){ctx.strokeStyle='#b7eaff';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(W*.5,base);ctx.lineTo(W*.56,H*.04);ctx.lineTo(W*.6,base);ctx.stroke();}
+      ctx.globalAlpha=.25;ctx.strokeStyle='#41eaff';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,H*.82);ctx.lineTo(W,H*.82);ctx.stroke();
+    } else if(name==='ocean'){
+      for(let row=0;row<7;row++){ctx.beginPath();for(let x=0;x<=W;x+=8){const y=H*(.48+row*.075)+Math.sin(x*.025+t*.035+row)*7; if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);}ctx.strokeStyle=row%2?'#29d9ef':'#8cecff';ctx.globalAlpha=.2+row*.045;ctx.lineWidth=2;ctx.stroke();}
+    } else if(name==='enchanted forest'){
+      for(let i=0;i<13;i++){const x=i*W/12;const h=H*(.28+(i%4)*.08);ctx.fillStyle='#071b19';ctx.fillRect(x-5,H*.8-h*.25,10,h*.25);ctx.fillStyle=i%2?'#0d513c':'#126047';ctx.beginPath();ctx.moveTo(x,H*.8-h);ctx.lineTo(x-h*.42,H*.8);ctx.lineTo(x+h*.42,H*.8);ctx.closePath();ctx.fill();ctx.globalAlpha=.6;ctx.fillStyle='#8affb9';ctx.shadowBlur=12;ctx.shadowColor='#4dffad';ctx.beginPath();ctx.arc(x+Math.sin(t*.03+i)*5,H*.8-h*.45,2.5,0,Math.PI*2);ctx.fill();}
+    } else if(name==='sunset'){
+      const sun=ctx.createRadialGradient(W*.5,H*.43,4,W*.5,H*.43,H*.25);sun.addColorStop(0,'#fff1b0');sun.addColorStop(1,'#ff8b5a00');ctx.fillStyle=sun;ctx.beginPath();ctx.arc(W*.5,H*.43,H*.25,0,Math.PI*2);ctx.fill();
+    } else if(name==='desert'||name==='india'){
+      ctx.fillStyle=name==='india'?'#43202c':'#9b4d2d';ctx.beginPath();ctx.moveTo(0,H*.76);ctx.quadraticCurveTo(W*.25,H*.56,W*.52,H*.76);ctx.quadraticCurveTo(W*.78,H*.94,W,H*.68);ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.fill();
+      if(name==='india'){ctx.fillStyle='#f0d8bd';ctx.fillRect(W*.39,H*.48,W*.22,H*.2);ctx.fillRect(W*.46,H*.38,W*.08,H*.1);ctx.beginPath();ctx.arc(W*.5,H*.38,W*.04,Math.PI,0);ctx.fill();ctx.fillRect(W*.35,H*.56,W*.04,H*.12);ctx.fillRect(W*.61,H*.56,W*.04,H*.12);}
+      else {ctx.fillStyle='#ffd28a';ctx.beginPath();ctx.arc(W*.78,H*.22,25,0,Math.PI*2);ctx.fill();}
+    }
     ctx.restore();
   }
 
