@@ -1898,11 +1898,8 @@ html {
   display:block;
   width:19px;
   height:19px;
-  fill:none;
-  stroke:currentColor;
-  stroke-width:1.65;
-  stroke-linecap:round;
-  stroke-linejoin:round;
+  fill:currentColor;
+  stroke:none;
 }
 .settings-button:hover {
   color:#f4f8ff!important;
