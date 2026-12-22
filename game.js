@@ -3530,7 +3530,9 @@
     const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : null;
     const equipped = ownerSide ? cosmeticsForSide(ownerSide).trail : null;
     if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
-    if (!equipped?.color) { rpTrailHistory.delete(index); return; }
+    const equippedName = String(equipped?.name || '').trim().toLowerCase();
+    const trailSpec = Object.entries(RP_UNCOMMON_TRAILS).find(([name]) => name.trim().toLowerCase() === equippedName)?.[1];
+    if (!equipped || (!equipped.color && !trailSpec)) { rpTrailHistory.delete(index); return; }
     const x=b.x+ballSize/2, y=b.y+ballSize/2;
     let points=rpTrailHistory.get(index);
     if(!points || points.ownerSide !== ownerSide){points=[];points.ownerSide=ownerSide;rpTrailHistory.set(index,points);}
@@ -3538,7 +3540,7 @@
     if(!last || Math.hypot(x-last.x,y-last.y)>1.5) points.push({x,y});
     if(points.length>RP_TRAIL_LENGTH) points.splice(0,points.length-RP_TRAIL_LENGTH);
     if(points.length<2)return;
-    const spec=RP_UNCOMMON_TRAILS[equipped.name] || {color:equipped.color,style:'solid'};
+    const spec=trailSpec || {color:equipped.color,style:'solid'};
     const color=spec.color || equipped.color;
     const style=spec.style;
     ctx.save();
