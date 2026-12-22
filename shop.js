@@ -173,7 +173,8 @@
       const countryFlagFiles={'USA':'us','Japan':'jp','Brazil':'br','Mexico':'mx','Spain':'es','France':'fr','Portugal':'pt','Vatican City':'va','Canada':'ca','England':'gb-eng','India':'in','UAE':'ae'};
       const countryFlagFile=countryFlagFiles[item.name]||null;
       const art=el('div','rp-shop-art',item.category==='paddle'?'':(item.art_emoji||(item.category==='trail'?'🌈':'🏟️')));
-      const itemRarity=displayRarity(item);\n      const card=el('article','rp-shop-item '+rarityClass(itemRarity));
+      const itemRarity=displayRarity(item);
+      const card=el('article','rp-shop-item '+rarityClass(itemRarity));
       if(item.category==='background'&&countryFlagFile){
         art.replaceChildren();
         const flag=document.createElement('img');
