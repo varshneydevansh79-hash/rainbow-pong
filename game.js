@@ -3164,38 +3164,139 @@
   function drawCircularMode() {
     const g = app.game, cx = CIRCLE_CX, cy = CIRCLE_CY, r = g.circularRadius || CIRCLE_R;
     ctx.save();
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fillStyle = '#15151f'; ctx.fill();
-    ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(150,180,220,.7)'; ctx.stroke();
+
+    // The arena interior intentionally has no fill: the equipped background
+    // remains visible through the entire circular playing field.
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(177,205,255,.82)';
+    ctx.shadowBlur = 12;
+    ctx.shadowColor = 'rgba(110,170,255,.38)';
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
     // Top and bottom field edges are true horizontal tangents to the circle.
     ctx.beginPath(); ctx.moveTo(0, 2); ctx.lineTo(W, 2);
     ctx.moveTo(0, H - 2); ctx.lineTo(W, H - 2);
-    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(210,220,255,.38)'; ctx.stroke();
-    // Visible center line, running through the full vertical diameter.
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = 'rgba(210,225,255,.30)';
+    ctx.stroke();
+
+    // A readable but unobtrusive center guide, without hiding the background.
     ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
-    ctx.setLineDash([10, 10]); ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(210,220,255,.55)'; ctx.stroke(); ctx.setLineDash([]);
-    const drawCurvedPaddle = (angle, offset) => {
+    ctx.setLineDash([10, 10]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(225,232,255,.58)';
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const drawCurvedPaddle = (angle, offset, side) => {
       const half = CIRCULAR_PADDLE_HALF_ANGLE;
       const outer = r + CIRCULAR_PADDLE_THICKNESS / 2;
       const inner = r - CIRCULAR_PADDLE_THICKNESS / 2;
-      ctx.beginPath(); ctx.arc(cx, cy, outer, angle - half, angle + half);
-      ctx.arc(cx, cy, inner, angle + half, angle - half, true); ctx.closePath();
-      ctx.fillStyle = rainbow(offset); ctx.shadowBlur = 18; ctx.shadowColor = ctx.fillStyle; ctx.fill();
-      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 1.5; ctx.stroke();
+      const paddle = cosmeticsForSide(side).paddle;
+      const theme = paddle && PADDLE_ART[paddle.name];
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, outer, angle - half, angle + half);
+      ctx.arc(cx, cy, inner, angle + half, angle - half, true);
+      ctx.closePath();
+
+      if (!theme) {
+        ctx.fillStyle = rainbow(offset);
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.fill();
+      } else {
+        // Clip the same collection artwork to the curved paddle's annular shape.
+        ctx.save();
+        ctx.clip();
+        const grad = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r);
+        grad.addColorStop(0, theme.colors[0]);
+        grad.addColorStop(.5, theme.colors[1]);
+        grad.addColorStop(1, theme.colors[2]);
+        ctx.fillStyle = grad;
+        ctx.shadowBlur = 18;
+        ctx.shadowColor = theme.colors[0];
+        ctx.fillRect(cx - r - 4, cy - r - 4, r * 2 + 8, r * 2 + 8);
+        ctx.shadowBlur = 0;
+
+        // Small repeated accents keep each design recognizable at this scale.
+        for (let k = 0; k < 6; k++) {
+          const a = angle - half + (2 * half) * ((k + .5) / 6);
+          const midRadius = (inner + outer) / 2;
+          const px = cx + Math.cos(a) * midRadius;
+          const py = cy + Math.sin(a) * midRadius;
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(a);
+          ctx.globalAlpha = .9;
+          ctx.strokeStyle = theme.colors[k % theme.colors.length];
+          ctx.fillStyle = theme.colors[k % theme.colors.length];
+          ctx.lineWidth = 1.5;
+          if (theme.motif === 'stars' || theme.motif === 'holo' || theme.motif === 'void') {
+            ctx.beginPath(); ctx.arc(0, 0, k % 2 ? 1.5 : 2.3, 0, Math.PI * 2); ctx.fill();
+          } else if (theme.motif === 'bolt') {
+            ctx.beginPath(); ctx.moveTo(-4, -4); ctx.lineTo(1, 0); ctx.lineTo(-3, 5); ctx.stroke();
+          } else if (theme.motif === 'circuit') {
+            ctx.beginPath(); ctx.moveTo(-5, -4); ctx.lineTo(1, -4); ctx.lineTo(1, 4); ctx.lineTo(5, 4); ctx.stroke();
+            ctx.beginPath(); ctx.arc(-5, -4, 1.3, 0, Math.PI * 2); ctx.fill();
+          } else if (theme.motif === 'chrome' || theme.motif === 'chevron') {
+            ctx.beginPath(); ctx.moveTo(-5, -4); ctx.lineTo(0, 0); ctx.lineTo(-5, 4); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(-4, 5); ctx.lineTo(0, -5); ctx.lineTo(4, 5); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+
+      // Preserve a crisp luminous edge so the curved hit area stays obvious.
+      ctx.beginPath();
+      ctx.arc(cx, cy, outer, angle - half, angle + half);
+      ctx.arc(cx, cy, inner, angle + half, angle - half, true);
+      ctx.closePath();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = theme ? 'rgba(255,255,255,.92)' : 'rgba(255,255,255,.85)';
+      ctx.shadowBlur = theme ? 10 : 0;
+      ctx.shadowColor = theme ? theme.colors[0] : '#fff';
+      ctx.stroke();
+      ctx.restore();
     };
-    drawCurvedPaddle(g.leftAngle, 0); drawCurvedPaddle(g.rightAngle, .66);
+
+    drawCurvedPaddle(g.leftAngle, 0, 'LEFT');
+    drawCurvedPaddle(g.rightAngle, .66, 'RIGHT');
+
     g.balls.forEach((b, i) => {
-      // Chaos can select Circular Mode; render the equipped trail here too,
-      // because this mode has its own ball renderer and skips the normal draw path.
       drawEquippedBallTrail(b, i, g.ballSize);
-      ctx.beginPath(); ctx.arc(b.x + g.ballSize / 2, b.y + g.ballSize / 2, g.ballSize / 2, 0, Math.PI * 2);
-      ctx.fillStyle = rainbow(.33 + i * .12); ctx.shadowBlur = 12; ctx.shadowColor = ctx.fillStyle; ctx.fill(); ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.arc(b.x + g.ballSize / 2, b.y + g.ballSize / 2, g.ballSize / 2, 0, Math.PI * 2);
+      ctx.fillStyle = rainbow(.33 + i * .12);
+      ctx.shadowBlur = 12;
+      ctx.shadowColor = ctx.fillStyle;
+      ctx.fill();
+      ctx.shadowBlur = 0;
     });
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = 'bold 13px Arial';
-    ctx.fillText('P1', cx - r * .55, cy + 5); ctx.fillText('P2', cx + r * .55, cy + 5);
-    if (g.countdown > 0) { ctx.font = 'bold 48px Arial'; ctx.fillStyle = 'white'; ctx.fillText(Math.ceil(g.countdown / FPS), cx, cy + 16); }
-    if (g.paused) { ctx.fillStyle = '#0009'; ctx.fillRect(0, 0, W, H); ctx.font = 'bold 44px Arial'; ctx.fillStyle = 'white'; ctx.fillText('PAUSED', cx, cy); }
+
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 13px Arial';
+    ctx.fillText('P1', cx - r * .55, cy + 5);
+    ctx.fillText('P2', cx + r * .55, cy + 5);
+    if (g.countdown > 0) {
+      ctx.font = 'bold 48px Arial';
+      ctx.fillStyle = 'white';
+      ctx.fillText(Math.ceil(g.countdown / FPS), cx, cy + 16);
+    }
+    if (g.paused) {
+      ctx.fillStyle = 'rgba(0,0,0,.55)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.font = 'bold 44px Arial';
+      ctx.fillStyle = 'white';
+      ctx.fillText('PAUSED', cx, cy);
+    }
     ctx.restore();
   }
 
