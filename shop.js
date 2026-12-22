@@ -134,8 +134,20 @@
       specials.append(wheel,chests);
       return;
     }
-    const ownedItems=inventory.map(i=>items.find(x=>x.id===i.item_id)).filter(Boolean);
-    const list=view==='inventory'?ownedItems.filter(item=>item.category===inventoryFilter):available.filter(i=>i.category===view);
+    const ownedItems=inventory.map(owned=>{
+      const item=items.find(x=>x.id===owned.item_id);
+      return item?{...item,acquired_at:owned.acquired_at,equipped:owned.equipped}:null;
+    }).filter(Boolean);
+    const list=view==='inventory'
+      ? ownedItems
+          .filter(item=>item.category===inventoryFilter)
+          .sort((a,b)=>{
+            if(inventoryFilter==='paddle')return 0;
+            const aTime=Date.parse(a.acquired_at)||0;
+            const bTime=Date.parse(b.acquired_at)||0;
+            return bTime-aTime;
+          })
+      : available.filter(i=>i.category===view);
     if(view==='inventory'){
       const filters=el('div','rp-inventory-filters');
       [['trail','TRAIL'],['background','BACKGROUND'],['paddle','PADDLE']].forEach(([value,label])=>{
