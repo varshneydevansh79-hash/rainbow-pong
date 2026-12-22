@@ -11,6 +11,15 @@
   .rp-shop-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
   .rp-shop-head h2{margin:0;font-size:clamp(24px,4vw,38px)}
   .rp-shop-close{min-width:42px;width:42px;height:42px;padding:0;border-radius:50%;color:white;background:linear-gradient(135deg,#ff4fd8,#42e8f5);font-size:26px}
+  .rp-shop-close{box-sizing:border-box;flex:0 0 42px;min-height:42px;aspect-ratio:1/1;margin:0;display:grid;place-items:center;line-height:1;border:0;border-radius:50%;padding:0;font-size:25px}
+  .rp-shop-window{scrollbar-width:thin;scrollbar-color:#a855f7 #0b1020}
+  .rp-shop-window::-webkit-scrollbar{width:14px;height:14px}
+  .rp-shop-window::-webkit-scrollbar-track{background:linear-gradient(180deg,#111a30,#090e1c);border-left:1px solid #34415f;border-radius:10px}
+  .rp-shop-window::-webkit-scrollbar-thumb{border:3px solid #0b1020;border-radius:999px;background:linear-gradient(180deg,#ff4fd8 0%,#a855f7 25%,#438bff 50%,#42e8f5 72%,#64e6a4 100%);background-clip:padding-box}
+  .rp-shop-window::-webkit-scrollbar-thumb:hover{filter:brightness(1.25)}
+  .rp-shop-window::-webkit-scrollbar-button:single-button{display:block;height:14px;background:linear-gradient(135deg,#ff4fd8,#a855f7 35%,#438bff 65%,#42e8f5);border-radius:4px}
+  .rp-shop-window::-webkit-scrollbar-button:single-button:vertical:decrement{background:linear-gradient(135deg,#ff4fd8,#a855f7 55%,#438bff);border-radius:4px 4px 2px 2px}
+  .rp-shop-window::-webkit-scrollbar-button:single-button:vertical:increment{background:linear-gradient(135deg,#438bff,#42e8f5 55%,#64e6a4);border-radius:2px 2px 4px 4px}
   .rp-shop-balance{margin:12px 0;padding:12px 16px;border:1px solid #4e5277;border-radius:12px;background:#0a1326;color:#ffd166;font-weight:800}
   .rp-shop-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:18px 0}
   .rp-shop-tabs button{min-width:0}
