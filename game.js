@@ -174,6 +174,7 @@
     roomChannel: null,
     isHost: false,
     roomPlayers: [],
+    roomCosmetics: {},
     gameMode: 'CHAOS',
     sandboxTargetScore: 7,
     botDifficulty: 'INTERMEDIATE',
@@ -622,6 +623,12 @@
 
     channel.on('presence', { event: 'sync' }, () => handlePresenceSync());
 
+    channel.on('broadcast', { event: 'cosmetic-state' }, ({ payload }) => {
+      if (!payload?.playerId || !app.roomPlayers.some(p => p.player_id === payload.playerId)) return;
+      app.roomCosmetics[payload.playerId] = sanitizePlayerCosmetics(payload.cosmetics);
+      if (app.game) draw();
+    });
+
     channel.on('broadcast', { event: 'ready-state' }, ({ payload }) => {
       if (!payload?.playerId || !app.roomPlayers.some(p => p.player_id === payload.playerId)) return;
       app.readyByPlayer[payload.playerId] = !!payload.ready;
@@ -771,6 +778,7 @@
           setTimeout(() => ui.disconnectNotice?.classList.add('hidden'), 2500);
         }
         channel.track({ playerId: app.user.id, username: app.currentAccount, onlineAt: new Date().toISOString() }).catch(console.warn);
+        publishLocalCosmetics();
         const playerId = app.user?.id;
         if (playerId) {
           channel.send({
@@ -829,6 +837,32 @@
 
     startMatch(style, matchId);
   }
+
+  function sanitizePlayerCosmetics(value) {
+    const clean = value && typeof value === 'object' ? value : {};
+    const safeItem = item => item && typeof item === 'object' ? { id: String(item.id || ''), name: String(item.name || ''), color: String(item.color || ''), emoji: String(item.emoji || '🌈') } : null;
+    return { trail: safeItem(clean.trail), background: safeItem(clean.background), paddle: safeItem(clean.paddle) };
+  }
+  function localEquippedCosmetics() {
+    return sanitizePlayerCosmetics(window.__rpEquippedCosmetics || { trail: window.__rpEquippedTrail || null, background: null, paddle: null });
+  }
+  function publishLocalCosmetics() {
+    if (!app.user?.id) return;
+    const cosmetics = localEquippedCosmetics();
+    app.roomCosmetics[app.user.id] = cosmetics;
+    if (app.roomChannel && app.room) app.roomChannel.send({ type: 'broadcast', event: 'cosmetic-state', payload: { playerId: app.user.id, cosmetics } }).catch?.(console.warn);
+    if (app.game) draw();
+  }
+  function playerIdForSide(side) {
+    if (!app.room) return app.user?.id || 'local';
+    return side === 'LEFT' ? app.room.host_id : app.roomPlayers.find(p => p.player_id !== app.room.host_id)?.player_id;
+  }
+  function cosmeticsForSide(side) {
+    const playerId = playerIdForSide(side);
+    if (!app.room || playerId === app.user?.id) return localEquippedCosmetics();
+    return app.roomCosmetics[playerId] || { trail: null, background: null, paddle: null };
+  }
+  window.addEventListener('rp-cosmetics-updated', publishLocalCosmetics);
 
   async function refreshPlayers() {
     if (!app.room || !client) return;
@@ -1466,8 +1500,8 @@
     for(const e of g.gunEffects){ctx.save();if(e.explosion){const t=e.age/42,fade=1-t,radius=8+t*42;ctx.globalAlpha=fade;const glow=ctx.createRadialGradient(e.x,e.y,1,e.x,e.y,radius);glow.addColorStop(0,'#fff');glow.addColorStop(.22,'#fff36b');glow.addColorStop(.52,'#ff55d8');glow.addColorStop(1,'rgba(80,210,255,0)');ctx.fillStyle=glow;ctx.beginPath();ctx.arc(e.x,e.y,radius,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=3*(1-t)+.5;ctx.beginPath();ctx.arc(e.x,e.y,8+t*34,0,Math.PI*2);ctx.stroke();for(let k=0;k<12;k++){const a=k*Math.PI/6+e.age*.035,rr=radius*(.62+.12*Math.sin(e.age*.3+k));ctx.fillStyle=['#ff4f9a','#ffd84a','#53eaff','#a879ff'][k%4];ctx.beginPath();ctx.arc(e.x+Math.cos(a)*rr,e.y+Math.sin(a)*rr,Math.max(.8,3*(1-t)),0,Math.PI*2);ctx.fill();}}else{ctx.globalAlpha=1-e.age/42;ctx.fillStyle=e.side==='LEFT'?'#35d9ff':e.side==='RIGHT'?'#ff35bd':'#fff';ctx.beginPath();ctx.arc(e.x,e.y,Math.max(1,5-e.age*.1),0,Math.PI*2);ctx.fill();}ctx.restore();}
     if(g.gunShieldL>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(17,g.leftY-7,30,g.paddleH+14);}if(g.gunShieldR>0){ctx.strokeStyle='#5ff';ctx.lineWidth=4;ctx.strokeRect(W-47,g.rightY-7,30,g.paddleH+14);}
      const drawAmmoPreview=(left)=>{const side=left?'L':'R',held=g['gunHeld'+side],remaining=g['gunHeldShots'+side]||0,cooldown=g['gunCooldown'+side],broken=g['gunBroken'+side],y=(left?g.leftY:g.rightY)+g.paddleH/2,x=left?49:W-49,dir=left?1:-1;if(broken>0||g.countdown>0||held==='SHIELD')return;const count=remaining>0?remaining:(cooldown<=0?1:0);for(let n=0;n<count;n++){const offset=(n-(count-1)/2)*11;drawRainbowBullet(x,y+offset,dir,.82,.98);}}; 
-     if(g.gunBrokenL<=0)drawPaddle(25,g.leftY,g.paddleH,0);
-     if(g.gunBrokenR<=0)drawPaddle(W-39,g.rightY,g.paddleH,.66);
+     if(g.gunBrokenL<=0)drawPaddle(25,g.leftY,g.paddleH,0,'LEFT');
+     if(g.gunBrokenR<=0)drawPaddle(W-39,g.rightY,g.paddleH,.66,'RIGHT');
      drawAmmoPreview(true);drawAmmoPreview(false);
 
   }
@@ -2879,12 +2913,33 @@
     return `hsl(${((app.hue * 360 + offset * 360) % 360 + 360) % 360} 100% 60%)`;
   }
 
-  function drawPaddle(x, y, h, offset) {
-    ctx.fillStyle = rainbow(offset);
-    ctx.shadowBlur = 16;
-    ctx.shadowColor = ctx.fillStyle;
-    ctx.fillRect(x, y, PW, h);
-    ctx.shadowBlur = 0;
+  function drawPaddle(x, y, h, offset, side = offset < .3 ? 'LEFT' : 'RIGHT') {
+    const paddle = cosmeticsForSide(side).paddle;
+    const base = paddle ? paddleColor(paddle.name) : rainbow(offset);
+    ctx.save(); ctx.fillStyle = base; ctx.shadowBlur = 16; ctx.shadowColor = base;
+    ctx.fillRect(x, y, PW, h); ctx.shadowBlur = 0;
+    if (paddle) {
+      ctx.fillStyle = 'rgba(255,255,255,.96)'; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = 2;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.font = `bold ${Math.max(12, Math.min(25, h * .32))}px "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
+      ctx.strokeText(paddle.emoji || '🏓', x + PW / 2, y + h / 2, Math.max(10, PW * 1.8));
+      ctx.fillText(paddle.emoji || '🏓', x + PW / 2, y + h / 2, Math.max(10, PW * 1.8));
+    }
+    ctx.restore();
+  }
+  function cosmeticHue(name) { let hash = 0; for (const ch of String(name || 'Rainbow')) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0; return hash % 360; }
+  function paddleColor(name) { return `hsl(${cosmeticHue(name)} 92% 58%)`; }
+  function drawEquippedBackground() {
+    const background = localEquippedCosmetics().background;
+    if (!background) return;
+    const hue = cosmeticHue(background.name), gradient = ctx.createLinearGradient(0, 0, W, H);
+    gradient.addColorStop(0, `hsl(${hue} 42% 10%)`); gradient.addColorStop(1, `hsl(${(hue + 75) % 360} 48% 6%)`);
+    ctx.fillStyle = gradient; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.globalAlpha = .13; ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = '26px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    const mark = background.emoji || '✨';
+    for (let y = 35; y < H; y += 82) for (let x = 35; x < W; x += 94) ctx.fillText(mark, x, y);
+    ctx.restore();
   }
 
   function drawFlappyWings(x, y, h, side, flapAmount, offset) {
@@ -3061,7 +3116,8 @@
   const rpTrailHistory = new Map();
   const RP_TRAIL_LENGTH = 18;
   function drawEquippedBallTrail(b, index, ballSize) {
-    const equipped = window.__rpEquippedTrail;
+    const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : null;
+    const equipped = ownerSide ? cosmeticsForSide(ownerSide).trail : null;
     // Do not display or accumulate a trail during the round-start countdown.
     // This prevents any stale streak from appearing behind the stationary ball.
     if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
@@ -3097,6 +3153,7 @@
 
     ctx.fillStyle = '#111111';
     ctx.fillRect(0, 0, W, H);
+    drawEquippedBackground();
     if(modeActive(g, 'AIR HOCKEY')){drawAirHockeyTable();return;}
     if(modeActive(g, 'CIRCULAR MODE')){drawCircularMode();return;}
 
@@ -3183,8 +3240,8 @@
     }
     if(modeActive(g, 'GUN MODE')) drawGunOverlay();
     else {
-      if(!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0);
-      if(!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66);
+      if(!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenL<=0)drawPaddle(25,g.leftY,paddleHeight('left'),0,'LEFT');
+      if(!modeActive(g, 'BOSS BATTLE')||g.bossDefeated||g.bossBrokenR<=0)drawPaddle(W-25-PW,g.rightY,paddleHeight('right'),.66,'RIGHT');
     }
     if(modeActive(g, 'BOSS BATTLE')||g.bossDeath)drawBossBattleOverlay();
     (g.shatterPieces || []).forEach(piece => {
