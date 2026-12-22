@@ -85,7 +85,7 @@
     profile.balance=wallet.data?.balance||0;items=shop.data||[];inventory=owned.data||[];
     const equippedTrail=inventory.find(i=>i.equipped && items.some(x=>x.id===i.item_id && x.category==='trail'));
     const trailItem=equippedTrail ? items.find(x=>x.id===equippedTrail.item_id) : null;
-    const trailColors={Red:'#ef4444',Orange:'#f97316',Yellow:'#facc15',Green:'#22c55e',Blue:'#3b82f6',Indigo:'#4f46e5',Violet:'#8b5cf6'};
+    const trailColors={Red:'#ef4444',Orange:'#f97316',Yellow:'#facc15',Green:'#22c55e',Blue:'#3b82f6',Indigo:'#4f46e5',Violet:'#8b5cf6','Arctic Mist':'#8bdcff','Aqua Ribbon':'#22e6d0','Starlight':'#ff72d2',"Nature's Path":'#8fe66b','Crystal Shards':'#56baff','Ember Rush':'#ff8a32','Silverline':'#dce7f5','Bubble Pop':'#42dff5','Sunset Flow':'#ff987d','Purple Haze':'#ae79ff','Emerald Flow':'#55e6a2','Static Pulse':'#65aaff','Rose Stardust':'#ff8cae','Aqua Splash':'#39cfff','Prism Flow':'#e08cff'};
     const equippedItem = category => {
       const owned = inventory.find(i => i.equipped && items.some(x => x.id === i.item_id && x.category === category));
       return owned ? items.find(x => x.id === owned.item_id) : null;
