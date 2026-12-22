@@ -3103,7 +3103,7 @@
   const COUNTRY_BACKGROUND_PHOTOS = {
     usa: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/Statue_of_Liberty_from_front.jpg',
     japan: 'https://images.unsplash.com/photo-1779887609927-734b1cf1a768?auto=format&fit=crop&fm=jpg&q=85&w=2400',
-    brazil: 'https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/Cristo_Redentor_R%C3%ADo_de_Janeiro.jpg/1600px-Cristo_Redentor_R%C3%ADo_de_Janeiro.jpg',
+    brazil: 'https://upload.wikimedia.org/wikipedia/commons/5/51/Christ_the_redeemer.jpg',
     mexico: 'https://upload.wikimedia.org/wikipedia/commons/1/11/Chichen_%C4%B0tza_piramidi_2014-06-12_22-19.jpg',
     spain: 'https://cdn.futura-sciences.com/sources/images/Sagrada-Familia-Barcelone.jpg',
     france: 'https://commons.wikimedia.org/wiki/Special:FilePath/Eiffel_Tower_in_Paris,_France.jpg?width=2000',
@@ -3132,7 +3132,7 @@
     if (!background) return;
     // Normalize names coming from older inventory records too (e.g. "Brazil 🇧🇷").
     const rawName = String(background.name || '').toLowerCase().trim();
-    const name = rawName.replace(/[^a-z ]/g, '').replace(/\\s+/g, ' ').trim();
+    const name = rawName.replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
     const t = app.hue || 0;
 
     // Country collections use full-resolution landmark photography.
