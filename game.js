@@ -3539,6 +3539,20 @@
     if(!particles || particles.ownerSide !== ownerSide){particles=[];particles.ownerSide=ownerSide;rpTrailHistory.set(index,particles);}
     const style=trailSpec?.style || 'solid';
     const isUncommon=!!trailSpec;
+    if(!isUncommon){
+      const last=particles[particles.length-1];
+      if(!last || Math.hypot(x-last.x,y-last.y)>1.5) particles.push({x,y});
+      if(particles.length>RP_TRAIL_LENGTH) particles.splice(0,particles.length-RP_TRAIL_LENGTH);
+      if(particles.length<2)return;
+      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
+      for(let p=1;p<particles.length;p++){
+        const a=particles[p-1],z=particles[p],fade=p/(particles.length-1);
+        ctx.globalAlpha=fade*.72;ctx.strokeStyle=equipped.color;ctx.lineWidth=1.5+fade*5;
+        ctx.shadowBlur=7*fade;ctx.shadowColor=equipped.color;
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(z.x,z.y);ctx.stroke();
+      }
+      ctx.restore();return;
+    }
     const last=particles[particles.length-1];
     // Emit by traveled distance, but give every particle a real timestamp.
     // This keeps the trail continuous at different frame rates and ball speeds.
@@ -3549,20 +3563,6 @@
     const lifetime=style==='mist'?850:style==='flowers'?680:style==='leaves'?900:style==='splash'?760:780;
     while(particles.length && now-particles[0].born>lifetime) particles.shift();
     if(particles.length>40) particles.splice(0,particles.length-40);
-
-    if(!isUncommon){
-      // Preserve the existing Common solid-color trail behavior.
-      if(particles.length<2)return;
-      ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-      for(let p=1;p<particles.length;p++){
-        const a=particles[p-1],z=particles[p];
-        const alpha=Math.max(0,1-(now-z.born)/650)*0.7;
-        ctx.globalAlpha=alpha;ctx.strokeStyle=equipped.color;ctx.lineWidth=1.5+alpha*5;
-        ctx.shadowBlur=6*alpha;ctx.shadowColor=equipped.color;
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(z.x,z.y);ctx.stroke();
-      }
-      ctx.restore();return;
-    }
 
     const base=trailSpec.color || equipped.color;
     const smooth=(v)=>Math.max(0,Math.min(1,v));
