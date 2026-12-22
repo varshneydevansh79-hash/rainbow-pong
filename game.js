@@ -3539,8 +3539,13 @@
     let points=rpTrailHistory.get(index);
     if(!points || points.ownerSide !== ownerSide){points=[];points.ownerSide=ownerSide;rpTrailHistory.set(index,points);}
     const last=points[points.length-1];
-    if(!last || Math.hypot(x-last.x,y-last.y)>1.5) points.push({x,y});
-    if(points.length>RP_TRAIL_LENGTH) points.splice(0,points.length-RP_TRAIL_LENGTH);
+    const isFlowerTrail=!!trailSpec && trailSpec.style==='flowers';
+    // Flowers are emitted as separate particles, not at every animation frame.
+    // Wider spacing prevents adjacent petals from merging into a rigid-looking bar.
+    const particleSpacing=isFlowerTrail?12:1.5;
+    if(!last || Math.hypot(x-last.x,y-last.y)>particleSpacing) points.push({x,y});
+    const maxPoints=isFlowerTrail?16:RP_TRAIL_LENGTH;
+    if(points.length>maxPoints) points.splice(0,points.length-maxPoints);
     if(points.length<2)return;
     const spec=trailSpec || {color:equipped.color,style:'solid'};
     const color=spec.color || equipped.color;
@@ -3572,11 +3577,12 @@
         // Five soft petals and a warm center; each flower fades as it gets older.
         const fx=pt.x+Math.sin(phase)*1.2, fy=pt.y+Math.cos(phase)*1.2;
         const petal=3.0+fade*1.1;
-        const flowerAlpha=Math.pow(fade,1.7);
+        // Newest flower near the ball is vivid; older flowers fade smoothly to zero.
+        const flowerAlpha=Math.pow(Math.max(0,Math.min(1,fade)),2.4)*0.92;
         ctx.save();ctx.translate(fx,fy);ctx.rotate(phase*.12);
         ctx.globalAlpha=flowerAlpha;
         ctx.fillStyle='#ff8fbe';ctx.strokeStyle='#ffd0e3';ctx.lineWidth=.65;
-        ctx.shadowColor='#ff69ad';ctx.shadowBlur=7;
+        ctx.shadowColor='#ff69ad';ctx.shadowBlur=4*flowerAlpha;
         for(let k=0;k<5;k++){
           const a=(Math.PI*2*k/5)-Math.PI/2;
           ctx.beginPath();
