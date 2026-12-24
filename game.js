@@ -3528,12 +3528,19 @@
     'Aqua Splash': { color:'#39cfff', style:'splash' },
     'Prism Flow': { color:'#e08cff', style:'prism' }
   };
+  const RP_RARE_TRAILS = {
+    'Phoenix Rebirth': { color:'#ff7b36', style:'phoenix', rarity:'rare' },
+    'Cosmic Collapse': { color:'#a77bff', style:'cosmic', rarity:'rare' },
+    'Thunderstrike': { color:'#ffd84d', style:'thunder', rarity:'rare' },
+    'Enchanted Wings': { color:'#76e9ff', style:'butterflies', rarity:'rare' },
+    'Crimson Tempest': { color:'#e83e62', style:'petals', rarity:'rare' }
+  };
   function drawEquippedBallTrail(b, index, ballSize) {
     const ownerSide = b.lastHitter === 'RIGHT' ? 'RIGHT' : b.lastHitter === 'LEFT' ? 'LEFT' : (b.vx >= 0 ? 'LEFT' : 'RIGHT');
     const equipped = cosmeticsForSide(ownerSide).trail;
     if (app.game?.countdown > 0) { rpTrailHistory.delete(index); return; }
     const equippedName = String(equipped?.name || '').trim().toLowerCase();
-    const trailSpec = Object.entries(RP_UNCOMMON_TRAILS).find(([name]) => name.trim().toLowerCase() === equippedName)?.[1];
+    const trailSpec = Object.entries({...RP_UNCOMMON_TRAILS,...RP_RARE_TRAILS}).find(([name]) => name.trim().toLowerCase() === equippedName)?.[1];
     if (!equipped || (!equipped.color && !trailSpec)) { rpTrailHistory.delete(index); return; }
 
     const x=b.x+ballSize/2, y=b.y+ballSize/2, now=Date.now();
@@ -3558,11 +3565,12 @@
     const last=particles[particles.length-1];
     // Emit by traveled distance, but give every particle a real timestamp.
     // This keeps the trail continuous at different frame rates and ball speeds.
-    const spacing=style==='flowers'?7:style==='leaves'||style==='splash'?8:9;
+    const spacing=style==='flowers'||style==='petals'?7:style==='leaves'||style==='splash'||style==='butterflies'?8:9;
     if(!last || Math.hypot(x-last.x,y-last.y)>spacing){
       particles.push({x,y,born:now,seed:Math.random()*Math.PI*2});
     }
-    const lifetime=style==='mist'?850:style==='flowers'?680:style==='leaves'?900:style==='splash'?760:780;
+    const lifetime=style==='mist'?850:style==='flowers'?680:style==='leaves'?900:style==='splash'?760:
+      style==='phoenix'?1050:style==='cosmic'?1150:style==='thunder'?620:style==='butterflies'?1250:style==='petals'?980:780;
     while(particles.length && now-particles[0].born>lifetime) particles.shift();
     if(particles.length>40) particles.splice(0,particles.length-40);
 
@@ -3595,7 +3603,47 @@
       ctx.strokeStyle=base;
       ctx.lineWidth=1;
 
-      if(style==='flowers'){
+      if(style==='phoenix'){
+        // Fiery feather motes lift away and leave a small glowing ember.
+        const side=(seed%1)>.5?1:-1;
+        ctx.translate(Math.sin(t*5+seed)*7+side*drift*4,-drift*19);
+        ctx.rotate(seed+t*2.2);
+        ctx.fillStyle=i%2?'#ffcf65':'#ff7138';
+        ctx.beginPath();ctx.moveTo(0,-5-life*2);ctx.quadraticCurveTo(5,0,0,6+life);ctx.quadraticCurveTo(-4,1,0,-5-life*2);ctx.fill();
+        ctx.strokeStyle='#fff0ad';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(0,-4);ctx.lineTo(0,5);ctx.stroke();
+        ctx.globalAlpha=fade*.55;ctx.fillStyle='#ff9b42';ctx.beginPath();ctx.arc(side*4,3,1.3*life,0,Math.PI*2);ctx.fill();
+      }else if(style==='cosmic'){
+        // Starlets orbit a dark center, then spiral outward and dim.
+        const angle=seed+t*3.4,orbit=2+drift*12;
+        ctx.translate(Math.cos(angle)*orbit,Math.sin(angle)*orbit-drift*3);
+        ctx.rotate(angle);ctx.fillStyle=i%3===0?'#fff1a8':i%3===1?'#d6b7ff':'#83eaff';
+        drawStar(1.6+life*1.8);
+        ctx.globalAlpha=fade*.35;ctx.strokeStyle='#b99aff';ctx.lineWidth=.7;
+        ctx.beginPath();ctx.arc(0,0,orbit*.55,angle,angle+1.35);ctx.stroke();
+      }else if(style==='thunder'){
+        // Brief branching electric forks flicker behind the ball.
+        ctx.translate(Math.sin(t*9+seed)*5,-drift*5);
+        ctx.rotate(seed*.5);
+        ctx.strokeStyle=i%2?'#fff4a6':'#ffd84d';ctx.lineWidth=1.1+life*.5;
+        ctx.shadowBlur=10*fade;ctx.beginPath();ctx.moveTo(-4,-5);ctx.lineTo(0,-1);ctx.lineTo(-2,2);ctx.lineTo(4,6);ctx.stroke();
+        ctx.beginPath();ctx.moveTo(0,-1);ctx.lineTo(4,-4);ctx.stroke();
+      }else if(style==='butterflies'){
+        // Tiny paired wings flutter as the butterflies drift away.
+        const flap=Math.sin(t*17+seed)*.65;
+        ctx.translate(Math.sin(t*4+seed)*8,-drift*16);
+        ctx.rotate(seed+t*.9);
+        ctx.fillStyle=i%2?'#9af5ff':'#69dfff';
+        ctx.beginPath();ctx.ellipse(-2.2,0,1.2+Math.abs(flap)*2,2.8,flap,0,Math.PI*2);ctx.fill();
+        ctx.beginPath();ctx.ellipse(2.2,0,1.2+Math.abs(flap)*2,2.8,-flap,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#e8ffff';ctx.lineWidth=.55;ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(0,3);ctx.stroke();
+      }else if(style==='petals'){
+        // Crimson petals tumble in a loose spiral before fading.
+        ctx.translate(Math.sin(t*5+seed)*8,-drift*11+Math.cos(t*3+seed)*3);
+        ctx.rotate(seed+t*3.1);
+        ctx.fillStyle=i%2?'#ff6680':'#c91f4d';
+        ctx.beginPath();ctx.ellipse(0,0,2.1+life,4.3+life*1.5,.45,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#ffb1c1';ctx.lineWidth=.55;ctx.beginPath();ctx.moveTo(0,-3);ctx.quadraticCurveTo(1,0,0,3);ctx.stroke();
+      }else if(style==='flowers'){
         const fx=sway*1.8,fy=-drift*3+Math.cos(t*4+seed)*1.2,petal=3.0+life*1.1;
         ctx.translate(fx,fy);ctx.rotate(seed+t*.12);
         ctx.fillStyle='#ff8fbe';ctx.strokeStyle='#ffd0e3';ctx.lineWidth=.65;
