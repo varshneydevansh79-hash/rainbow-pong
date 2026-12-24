@@ -4173,12 +4173,20 @@
   const settingsOverlay = document.getElementById('settings-overlay');
   const touchDragToggle = document.getElementById('touch-drag-toggle');
   const touchDragStatus = document.getElementById('touch-drag-status');
+  const autoEquipToggle = document.getElementById('auto-equip-toggle');
+  const autoEquipStatus = document.getElementById('auto-equip-status');
   const syncTouchDragSetting = () => {
     if (touchDragToggle) {
       touchDragToggle.checked = app.touchDragEnabled;
       touchDragToggle.setAttribute('aria-checked', String(app.touchDragEnabled));
     }
     if (touchDragStatus) touchDragStatus.textContent = app.touchDragEnabled ? 'Enabled' : 'Disabled';
+    const autoEquipEnabled = localStorage.getItem('rp-auto-equip') === 'true';
+    if (autoEquipToggle) {
+      autoEquipToggle.checked = autoEquipEnabled;
+      autoEquipToggle.setAttribute('aria-checked', String(autoEquipEnabled));
+    }
+    if (autoEquipStatus) autoEquipStatus.textContent = autoEquipEnabled ? 'Enabled' : 'Disabled';
   };
   const closeSettings = () => settingsOverlay?.classList.remove('open');
   settingsButton?.addEventListener('click', () => {
@@ -4192,6 +4200,10 @@
       app.pointerDragging = false;
       app.mouseActive = false;
     }
+    syncTouchDragSetting();
+  });
+  autoEquipToggle?.addEventListener('change', () => {
+    localStorage.setItem('rp-auto-equip', String(autoEquipToggle.checked));
     syncTouchDragSetting();
   });
   document.getElementById('settings-close')?.addEventListener('click', closeSettings);
