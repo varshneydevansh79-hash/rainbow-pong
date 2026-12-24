@@ -3613,13 +3613,28 @@
         ctx.strokeStyle='#fff0ad';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(0,-4);ctx.lineTo(0,5);ctx.stroke();
         ctx.globalAlpha=fade*.55;ctx.fillStyle='#ff9b42';ctx.beginPath();ctx.arc(side*4,3,1.3*life,0,Math.PI*2);ctx.fill();
       }else if(style==='cosmic'){
-        // Starlets orbit a dark center, then spiral outward and dim.
-        const angle=seed+t*3.4,orbit=2+drift*12;
-        ctx.translate(Math.cos(angle)*orbit,Math.sin(angle)*orbit-drift*3);
-        ctx.rotate(angle);ctx.fillStyle=i%3===0?'#fff1a8':i%3===1?'#d6b7ff':'#83eaff';
-        drawStar(1.6+life*1.8);
-        ctx.globalAlpha=fade*.35;ctx.strokeStyle='#b99aff';ctx.lineWidth=.7;
-        ctx.beginPath();ctx.arc(0,0,orbit*.55,angle,angle+1.35);ctx.stroke();
+        // Clearly visible mini-galaxies: a luminous violet nebula, orbit ring,
+        // and three distinct stars spiraling around each emission point.
+        const angle=seed+t*4.2,orbit=4+drift*15;
+        const pulse=.85+Math.sin(t*8+seed)*.15;
+        const halo=ctx.createRadialGradient(0,0,1,0,0,10+life*5);
+        halo.addColorStop(0,'rgba(213,185,255,.72)');
+        halo.addColorStop(.42,'rgba(142,92,255,.30)');
+        halo.addColorStop(1,'rgba(91,54,180,0)');
+        ctx.fillStyle=halo;ctx.globalAlpha=fade*.8;
+        ctx.beginPath();ctx.arc(0,0,10+life*5,0,Math.PI*2);ctx.fill();
+        ctx.globalAlpha=fade*.75;ctx.strokeStyle='#bd9aff';ctx.lineWidth=1;
+        ctx.beginPath();ctx.ellipse(0,0,orbit,orbit*.48,angle*.35,0,Math.PI*2);ctx.stroke();
+        for(let star=0;star<3;star++){
+          const a=angle+star*Math.PI*2/3;
+          const radius=orbit*(.72+star*.12);
+          ctx.save();ctx.translate(Math.cos(a)*radius,Math.sin(a)*radius*.48);
+          ctx.rotate(a);ctx.fillStyle=['#fff4b0','#e4caff','#8beaff'][star];
+          ctx.globalAlpha=fade*pulse;ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=9*fade;
+          drawStar(2.6+life*1.8);ctx.restore();
+        }
+        ctx.globalAlpha=fade*.8;ctx.fillStyle='#f5eaff';ctx.shadowColor='#c69cff';ctx.shadowBlur=12;
+        ctx.beginPath();ctx.arc(0,0,1.8+life,0,Math.PI*2);ctx.fill();
       }else if(style==='thunder'){
         // Brief branching electric forks flicker behind the ball.
         ctx.translate(Math.sin(t*9+seed)*5,-drift*5);
