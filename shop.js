@@ -201,7 +201,26 @@
   function fmtRC(value){return Math.max(0,Math.round(Number(value)||0)).toLocaleString()+' RC';}
   async function surrenderPaddle(){if(!confirm('Surrender your Personal Paddle permanently? You will receive 0 RC.'))return;try{const {error}=await db.rpc('rp_surrender_paddle');if(error)throw error;await refresh();notice('Personal Paddle surrendered. No RC refunded.');}catch(e){notice(e.message||'Could not surrender paddle.');}}
   async function purchase(id){
-    try{const {data,error}=await db.rpc('rp_purchase_item',{p_item_id:id});if(error)throw error;await refresh();notice(data?.message||'Purchase complete.');}catch(e){notice(e.message||'Purchase failed.');}
+    const purchasedItem=items.find(item=>item.id===id);
+    try{
+      const {data,error}=await db.rpc('rp_purchase_item',{p_item_id:id});
+      if(error)throw error;
+      const shouldAutoEquip=localStorage.getItem('rp-auto-equip')==='true' &&
+        purchasedItem && (purchasedItem.category==='trail'||purchasedItem.category==='background');
+      if(shouldAutoEquip){
+        const {error:equipError}=await db.rpc('rp_equip_item',{p_item_id:id});
+        if(equipError){
+          await refresh();
+          notice('Purchase complete, but auto-equip failed: '+(equipError.message||'Unknown error'));
+          return;
+        }
+        await refresh();
+        notice((data?.message||'Purchase complete.')+' Automatically equipped.');
+        return;
+      }
+      await refresh();
+      notice(data?.message||'Purchase complete.');
+    }catch(e){notice(e.message||'Purchase failed.');}
   }
   async function equip(id){
     try{const {data,error}=await db.rpc('rp_equip_item',{p_item_id:id});if(error)throw error;await refresh();notice('Equipped.');}catch(e){notice(e.message||'Could not equip item.');}
