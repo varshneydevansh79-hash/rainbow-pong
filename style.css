@@ -1927,13 +1927,22 @@ html {
 .settings-heading .eyebrow {margin:0 0 6px;font-size:10px;letter-spacing:.16em}
 .settings-heading h2 {margin:0;color:var(--text)}
 .settings-close {
-  width:40px;min-width:40px;height:40px;min-height:40px;margin:0;padding:0;
-  border-radius:50%;color:#fff;background:linear-gradient(135deg,#ff4fd8,#42e8f5);font-size:25px;
+  box-sizing:border-box;display:grid;place-items:center;
+  width:40px;min-width:40px;height:40px;min-height:40px;aspect-ratio:1;
+  margin:0;padding:0;border:1px solid rgba(255,255,255,.22);
+  border-radius:50%;appearance:none;color:#fff;
+  background:linear-gradient(135deg,#ff4fd8,#42e8f5);
+  font-family:Arial,sans-serif;font-size:24px;font-weight:400;line-height:1;
+  box-shadow:0 5px 16px rgba(66,232,245,.18);
+  cursor:pointer;transition:transform .18s ease,filter .18s ease,box-shadow .18s ease;
 }
+.settings-close:hover {transform:rotate(90deg) scale(1.05);filter:brightness(1.08);box-shadow:0 0 18px rgba(66,232,245,.28)}
+.settings-close:focus-visible {outline:2px solid #42e8f5;outline-offset:3px}
 .settings-option {
   display:flex;align-items:center;justify-content:space-between;gap:20px;
   padding:17px;border:1px solid var(--line-strong);border-radius:14px;background:rgba(7,12,24,.55);
 }
+.settings-option + .settings-option {margin-top:13px}
 .settings-option-copy {min-width:0}
 .settings-option-copy strong {color:var(--text);font-size:13px;letter-spacing:.08em}
 .settings-option-copy p {margin:7px 0;color:var(--muted-strong);font-size:12px;line-height:1.55}
