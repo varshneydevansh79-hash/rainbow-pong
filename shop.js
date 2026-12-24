@@ -103,6 +103,7 @@
   }
   const COUNTRY_BACKGROUND_NAMES = new Set(['USA','Japan','Brazil','Mexico','Spain','France','Portugal','Vatican City','Canada','England','India','UAE']);
   function displayRarity(item){
+    if(item?.category==='trail' && ['Phoenix Rebirth','Cosmic Collapse','Thunderstrike','Enchanted Wings','Crimson Tempest'].includes(String(item.name||'').trim())) return 'rare';
     if(item?.category!=='background') return String(item?.rarity||'common').toLowerCase();
     return COUNTRY_BACKGROUND_NAMES.has(String(item.name||'').trim()) ? 'common' : 'uncommon';
   }
@@ -172,7 +173,8 @@
     list.forEach(item=>{
       const countryFlagFiles={'USA':'us','Japan':'jp','Brazil':'br','Mexico':'mx','Spain':'es','France':'fr','Portugal':'pt','Vatican City':'va','Canada':'ca','England':'gb-eng','India':'in','UAE':'ae'};
       const countryFlagFile=countryFlagFiles[item.name]||null;
-      const art=el('div','rp-shop-art',item.category==='paddle'?'':(item.art_emoji||(item.category==='trail'?'🌈':'🏟️')));
+      const rareTrailArt={'Phoenix Rebirth':'🔥','Cosmic Collapse':'🌌','Thunderstrike':'⚡','Enchanted Wings':'🦋','Crimson Tempest':'🌹'};
+      const art=el('div','rp-shop-art',item.category==='paddle'?'':(rareTrailArt[item.name]||item.art_emoji||(item.category==='trail'?'🌈':'🏟️')));
       const itemRarity=displayRarity(item);
       const card=el('article','rp-shop-item '+rarityClass(itemRarity));
       if(item.category==='background'&&countryFlagFile){
