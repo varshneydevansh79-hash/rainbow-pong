@@ -3572,7 +3572,7 @@
     // Emit evenly spaced particles along the entire movement segment.
     // At higher rally speeds the ball can travel farther than one spacing per
     // frame; interpolating prevents gaps and keeps the trail equally dense.
-    const spacing=style==='flowers'||style==='petals'?7:style==='leaves'||style==='splash'||style==='butterflies'?8:9;
+    const spacing=style==='petals'?11:style==='flowers'?7:style==='leaves'||style==='splash'||style==='butterflies'?8:9;
     if(!last){
       particles.push({x,y,born:now,seed:Math.random()*Math.PI*2});
     }else{
@@ -3591,7 +3591,7 @@
       }
     }
     const lifetime=style==='mist'?850:style==='flowers'?680:style==='leaves'?900:style==='splash'?760:
-      style==='phoenix'?1050:style==='cosmic'?1150:style==='thunder'?620:style==='butterflies'?1250:style==='petals'?980:780;
+      style==='phoenix'?1050:style==='cosmic'?1150:style==='thunder'?620:style==='butterflies'?1250:style==='petals'?760:780;
     while(particles.length && now-particles[0].born>lifetime) particles.shift();
     if(particles.length>40) particles.splice(0,particles.length-40);
 
@@ -3614,7 +3614,9 @@
       // Keep the same polished head-to-tail brightness gradient throughout a rally.
       // Alpha is based on each particle's position in the live trail, not total match time.
       const trailPosition=particles.length>1?i/(particles.length-1):1;
-      const fade=.22+.78*Math.pow(trailPosition,1.35);
+      const fade=style==='petals'
+        ? Math.pow(life,.72)
+        : .22+.78*Math.pow(trailPosition,1.35);
       const drift=age/lifetime;
       const sway=Math.sin(t*5+seed);
       const px=q.x,py=q.y;
@@ -3677,11 +3679,13 @@
         ctx.strokeStyle='#e8ffff';ctx.lineWidth=.55;ctx.beginPath();ctx.moveTo(0,-2);ctx.lineTo(0,3);ctx.stroke();
       }else if(style==='petals'){
         // Crimson petals tumble in a loose spiral before fading.
-        ctx.translate(Math.sin(t*5+seed)*8,-drift*11+Math.cos(t*3+seed)*3);
-        ctx.rotate(seed+t*3.1);
+        // Crimson-only: give each petal room to breathe and fade by its own age.
+        // The restrained flutter prevents the particles bunching into a noisy ribbon.
+        ctx.translate(Math.sin(t*3.2+seed)*5,-drift*9+Math.cos(t*2.4+seed)*2);
+        ctx.rotate(seed+t*2.25);
         ctx.fillStyle=i%2?'#ff6680':'#c91f4d';
-        ctx.beginPath();ctx.ellipse(0,0,2.1+life,4.3+life*1.5,.45,0,Math.PI*2);ctx.fill();
-        ctx.strokeStyle='#ffb1c1';ctx.lineWidth=.55;ctx.beginPath();ctx.moveTo(0,-3);ctx.quadraticCurveTo(1,0,0,3);ctx.stroke();
+        ctx.beginPath();ctx.ellipse(0,0,1.8+life*.45,3.5+life*.8,.45,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#ffb1c1';ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(0,-2.5);ctx.quadraticCurveTo(.8,0,0,2.5);ctx.stroke();
       }else if(style==='flowers'){
         const fx=sway*1.8,fy=-drift*3+Math.cos(t*4+seed)*1.2,petal=3.0+life*1.1;
         ctx.translate(fx,fy);ctx.rotate(seed+t*.12);
