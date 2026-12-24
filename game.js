@@ -3832,6 +3832,13 @@
       }
     }
 
+    // Dodgeball has its own two-hit life display, matching Multi-Ball.
+    // Sandbox intentionally keeps its no-hearts rule.
+    if (g.style !== 'SANDBOX' && modeActive(g, 'DODGEBALL')) {
+      drawLifePair(W / 4, 88, g.dodgeLivesL);
+      drawLifePair(W * 3 / 4, 88, g.dodgeLivesR);
+    }
+
     if(g.style !== 'SANDBOX' && modeActive(g, 'BOSS BATTLE')&&!g.bossDefeated){
       for(let i=0;i<3;i++){drawHeart(W/4+(i-1)*34,88,g.bossHeartsL>i);drawHeart(W*3/4+(i-1)*34,88,g.bossHeartsR>i);}
     }
