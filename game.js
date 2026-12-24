@@ -3569,11 +3569,26 @@
       ctx.restore();return;
     }
     const last=particles[particles.length-1];
-    // Emit by traveled distance, but give every particle a real timestamp.
-    // This keeps the trail continuous at different frame rates and ball speeds.
+    // Emit evenly spaced particles along the entire movement segment.
+    // At higher rally speeds the ball can travel farther than one spacing per
+    // frame; interpolating prevents gaps and keeps the trail equally dense.
     const spacing=style==='flowers'||style==='petals'?7:style==='leaves'||style==='splash'||style==='butterflies'?8:9;
-    if(!last || Math.hypot(x-last.x,y-last.y)>spacing){
+    if(!last){
       particles.push({x,y,born:now,seed:Math.random()*Math.PI*2});
+    }else{
+      const dx=x-last.x,dy=y-last.y,distance=Math.hypot(dx,dy);
+      if(distance>=spacing){
+        const steps=Math.floor(distance/spacing);
+        for(let step=1;step<=steps;step++){
+          const fraction=Math.min(1,step*spacing/distance);
+          particles.push({
+            x:last.x+dx*fraction,
+            y:last.y+dy*fraction,
+            born:now,
+            seed:Math.random()*Math.PI*2
+          });
+        }
+      }
     }
     const lifetime=style==='mist'?850:style==='flowers'?680:style==='leaves'?900:style==='splash'?760:
       style==='phoenix'?1050:style==='cosmic'?1150:style==='thunder'?620:style==='butterflies'?1250:style==='petals'?980:780;
