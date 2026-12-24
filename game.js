@@ -3614,9 +3614,10 @@
       // Keep the same polished head-to-tail brightness gradient throughout a rally.
       // Alpha is based on each particle's position in the live trail, not total match time.
       const trailPosition=particles.length>1?i/(particles.length-1):1;
-      const fade=style==='petals'
-        ? Math.pow(life,.72)
-        : .22+.78*Math.pow(trailPosition,1.35);
+      // Use the same smooth head-to-tail fade curve as the other polished trails.
+      // Crimson previously used a separate age-based curve, which made petals
+      // fade unevenly and appear to pop between animation frames.
+      const fade=.22+.78*Math.pow(trailPosition,1.35);
       const drift=age/lifetime;
       const sway=Math.sin(t*5+seed);
       const px=q.x,py=q.y;
