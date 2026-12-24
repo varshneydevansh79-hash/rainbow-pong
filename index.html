@@ -288,12 +288,23 @@
           <span class="settings-switch-track"></span>
         </label>
       </div>
+      <div class="settings-option">
+        <div class="settings-option-copy">
+          <strong>AUTO-EQUIP</strong>
+          <p>Automatically equip newly purchased trails and arena backgrounds. Personal Paddles are never auto-equipped.</p>
+          <span id="auto-equip-status" class="settings-status">Disabled</span>
+        </div>
+        <label class="settings-switch" aria-label="Enable Auto-Equip">
+          <input id="auto-equip-toggle" type="checkbox" role="switch">
+          <span class="settings-switch-track"></span>
+        </label>
+      </div>
     </section>
   </div>
 </main>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="game.js?v=settings-gear-clean-1"></script>
-<script src="shop.js?v=uncommon-trails-15"></script>
+<script src="game.js?v=auto-equip-1"></script>
+<script src="shop.js?v=auto-equip-1"></script>
 </body>
 </html>
