@@ -3596,7 +3596,10 @@
       const q=particles[i],age=Math.max(0,now-q.born),life=smooth(1-age/lifetime);
       if(life<=0)continue;
       const t=age/1000,seed=q.seed;
-      const fade=Math.pow(life,1.45);
+      // Keep the same polished head-to-tail brightness gradient throughout a rally.
+      // Alpha is based on each particle's position in the live trail, not total match time.
+      const trailPosition=particles.length>1?i/(particles.length-1):1;
+      const fade=.22+.78*Math.pow(trailPosition,1.35);
       const drift=age/lifetime;
       const sway=Math.sin(t*5+seed);
       const px=q.x,py=q.y;
