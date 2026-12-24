@@ -3543,7 +3543,13 @@
     const trailSpec = Object.entries({...RP_UNCOMMON_TRAILS,...RP_RARE_TRAILS}).find(([name]) => name.trim().toLowerCase() === equippedName)?.[1];
     if (!equipped || (!equipped.color && !trailSpec)) { rpTrailHistory.delete(index); return; }
 
-    const x=b.x+ballSize/2, y=b.y+ballSize/2, now=Date.now();
+    const centerX=b.x+ballSize/2, centerY=b.y+ballSize/2;
+    // Start particles just behind the ball's direction of travel, never at its leading edge.
+    const velocityLength=Math.hypot(b.vx||0,b.vy||0)||1;
+    const trailGap=ballSize*.72;
+    const x=centerX-((b.vx||0)/velocityLength)*trailGap;
+    const y=centerY-((b.vy||0)/velocityLength)*trailGap;
+    const now=Date.now();
     let particles=rpTrailHistory.get(index);
     if(!particles || particles.ownerSide !== ownerSide){particles=[];particles.ownerSide=ownerSide;rpTrailHistory.set(index,particles);}
     const style=trailSpec?.style || 'solid';
