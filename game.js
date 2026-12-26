@@ -3275,7 +3275,7 @@
       for(let layer=0;layer<4;layer++){const cx=W*(.2+layer*.22)+Math.sin(t*.025+layer)*W*.035,cy=H*(.28+(layer%2)*.3),r=H*(.22+layer*.035);const cloud=ctx.createRadialGradient(cx,cy,2,cx,cy,r);cloud.addColorStop(0,['rgba(255,112,206,.25)','rgba(104,145,255,.25)','rgba(112,255,224,.18)','rgba(181,110,255,.2)'][layer]);cloud.addColorStop(1,'rgba(30,20,70,0)');ctx.fillStyle=cloud;ctx.fillRect(cx-r,cy-r,r*2,r*2);}
       for(let i=0;i<125;i++){const x=(i*113.7+Math.sin(t*.025+i)*5)%W,y=(i*59.3+Math.cos(t*.02+i)*4)%H;ctx.globalAlpha=.25+.65*(.5+.5*Math.sin(t*.045+i*1.9));ctx.fillStyle=i%7===0?'#ffdbff':'#e7edff';ctx.beginPath();ctx.arc(x,y,i%13===0?1.8:.75,0,Math.PI*2);ctx.fill();}
       for(let i=0;i<18;i++){const x=(i*91+t*2.8)%W,y=(i*43+Math.sin(t*.06+i)*18)%H;ctx.globalAlpha=.38;ctx.fillStyle='#b9a7ff';ctx.shadowBlur=8;ctx.shadowColor='#b9a7ff';ctx.beginPath();ctx.arc(x,y,1.5,0,Math.PI*2);ctx.fill();}
-    } else if(name==="dragon's lair"){
+    } else if(name==='dragons lair'){
       // Vast volcanic cavern with molten seams, drifting smoke, and ember sparks.
       const cavern=ctx.createLinearGradient(0,0,0,H);cavern.addColorStop(0,'#080b13');cavern.addColorStop(.58,'#24131b');cavern.addColorStop(1,'#100b10');ctx.fillStyle=cavern;ctx.fillRect(0,0,W,H);
       ctx.fillStyle='#090a12';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(W*.18,H*.08);ctx.lineTo(W*.31,H*.28);ctx.lineTo(W*.47,H*.12);ctx.lineTo(W*.63,H*.25);ctx.lineTo(W*.82,H*.06);ctx.lineTo(W,0);ctx.lineTo(W,H*.22);ctx.lineTo(W*.78,H*.17);ctx.lineTo(W*.62,H*.38);ctx.lineTo(W*.42,H*.23);ctx.lineTo(W*.23,H*.4);ctx.lineTo(0,H*.22);ctx.fill();
