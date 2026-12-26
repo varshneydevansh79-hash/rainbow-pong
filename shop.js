@@ -102,10 +102,13 @@
     render();
   }
   const COUNTRY_BACKGROUND_NAMES = new Set(['USA','Japan','Brazil','Mexico','Spain','France','Portugal','Vatican City','Canada','England','India','UAE']);
+  const RARE_BACKGROUND_NAMES = new Set(['Aurora Borealis','Black Hole','Neon Metropolis', 'Celestial Realm', "Dragon's Lair"]);
   function displayRarity(item){
     if(item?.category==='trail' && ['Phoenix Rebirth','Cosmic Collapse','Thunderstrike','Enchanted Wings','Crimson Tempest'].includes(String(item.name||'').trim())) return 'rare';
     if(item?.category!=='background') return String(item?.rarity||'common').toLowerCase();
-    return COUNTRY_BACKGROUND_NAMES.has(String(item.name||'').trim()) ? 'common' : 'uncommon';
+    const name=String(item.name||'').trim();
+    if(RARE_BACKGROUND_NAMES.has(name)) return 'rare';
+    return COUNTRY_BACKGROUND_NAMES.has(name) ? 'common' : 'uncommon';
   }
   function rarityClass(r){return 'rp-rarity-'+String(r||'common').toLowerCase();}
   function render(){
