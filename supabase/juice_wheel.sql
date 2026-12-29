@@ -1,6 +1,6 @@
 -- Wheel of Juice WRLD (8 fixed sectors)
 -- Cost: 125 RC
--- No temp-table DELETE (avoids "DELETE requires a WHERE clause")
+-- ONLY trails + backgrounds (never paddles)
 
 create or replace function public.rp_spin_juice_wheel()
 returns jsonb
@@ -23,7 +23,6 @@ declare
   r record;
   chosen_id uuid;
   chosen_name text;
-  w numeric;
 begin
   if u is null then
     raise exception 'Log in first';
@@ -38,57 +37,61 @@ begin
     raise exception 'Not enough RC (need 125)';
   end if;
 
-  -- Sum weights for the fixed 8-item pool
+  -- Sum weights — trails/backgrounds only, never paddles
   select coalesce(sum(
     case
-      when lower(s.name) in ('blue', 'orange', 'green') then 22
-      when lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') then 12
-      when lower(s.name) = 'phoenix rebirth' then 4
-      when lower(s.name) in ('neon metropolis', 'black hole') then 3
-      else 10
+      when lower(s.name) in ('blue', 'orange', 'green') and s.category = 'trail' then 22
+      when lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') and s.category = 'background' then 12
+      when lower(s.name) = 'phoenix rebirth' and s.category = 'trail' then 4
+      when lower(s.name) in ('neon metropolis', 'black hole') and s.category = 'background' then 3
+      else 0
     end
   ), 0)
   into total_weight
   from rp_shop_items s
   where s.active = true
+    and s.category in ('trail', 'background')
     and (s.ends_at is null or s.ends_at > now())
     and (not s.limited or coalesce(s.stock_remaining, 0) > 0)
-    and lower(s.name) in (
-      'blue', 'orange', 'green',
-      'volcano', 'volcanoe', 'enchanted forest',
-      'phoenix rebirth',
-      'neon metropolis', 'black hole'
+    and (
+      (lower(s.name) in ('blue', 'orange', 'green') and s.category = 'trail')
+      or (lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') and s.category = 'background')
+      or (lower(s.name) = 'phoenix rebirth' and s.category = 'trail')
+      or (lower(s.name) in ('neon metropolis', 'black hole') and s.category = 'background')
     );
 
   if total_weight <= 0 then
     raise exception 'Wheel prizes are not set up in the shop yet';
   end if;
 
-  -- Weighted pick without temp tables
   roll := random() * total_weight;
   chosen_id := null;
 
   for r in
-    select s.id, s.name,
+    select s.id, s.name, s.category,
       case
-        when lower(s.name) in ('blue', 'orange', 'green') then 22
-        when lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') then 12
-        when lower(s.name) = 'phoenix rebirth' then 4
-        when lower(s.name) in ('neon metropolis', 'black hole') then 3
-        else 10
+        when lower(s.name) in ('blue', 'orange', 'green') and s.category = 'trail' then 22
+        when lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') and s.category = 'background' then 12
+        when lower(s.name) = 'phoenix rebirth' and s.category = 'trail' then 4
+        when lower(s.name) in ('neon metropolis', 'black hole') and s.category = 'background' then 3
+        else 0
       end as weight
     from rp_shop_items s
     where s.active = true
+      and s.category in ('trail', 'background')
       and (s.ends_at is null or s.ends_at > now())
       and (not s.limited or coalesce(s.stock_remaining, 0) > 0)
-      and lower(s.name) in (
-        'blue', 'orange', 'green',
-        'volcano', 'volcanoe', 'enchanted forest',
-        'phoenix rebirth',
-        'neon metropolis', 'black hole'
+      and (
+        (lower(s.name) in ('blue', 'orange', 'green') and s.category = 'trail')
+        or (lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') and s.category = 'background')
+        or (lower(s.name) = 'phoenix rebirth' and s.category = 'trail')
+        or (lower(s.name) in ('neon metropolis', 'black hole') and s.category = 'background')
       )
-    order by s.name
+    order by s.name, s.category
   loop
+    if r.weight <= 0 then
+      continue;
+    end if;
     running := running + r.weight;
     if chosen_id is null and running >= roll then
       chosen_id := r.id;
@@ -96,16 +99,16 @@ begin
     end if;
   end loop;
 
-  -- Fallback: first available item
   if chosen_id is null then
     select s.id, s.name into chosen_id, chosen_name
     from rp_shop_items s
     where s.active = true
-      and lower(s.name) in (
-        'blue', 'orange', 'green',
-        'volcano', 'volcanoe', 'enchanted forest',
-        'phoenix rebirth',
-        'neon metropolis', 'black hole'
+      and s.category in ('trail', 'background')
+      and (
+        (lower(s.name) in ('blue', 'orange', 'green') and s.category = 'trail')
+        or (lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') and s.category = 'background')
+        or (lower(s.name) = 'phoenix rebirth' and s.category = 'trail')
+        or (lower(s.name) in ('neon metropolis', 'black hole') and s.category = 'background')
       )
     order by s.name
     limit 1;
@@ -115,12 +118,16 @@ begin
     raise exception 'Wheel prizes are not set up in the shop yet';
   end if;
 
-  -- Charge 125 RC
   update rp_wallets
   set balance = balance - spin_cost, updated_at = now()
   where user_id = u;
 
   select * into prize_item from rp_shop_items where id = chosen_id;
+
+  -- Safety: never grant a paddle from the wheel
+  if prize_item.category = 'paddle' then
+    raise exception 'Wheel cannot award paddles';
+  end if;
 
   already_owned := exists (
     select 1 from rp_inventory where user_id = u and item_id = prize_item.id
