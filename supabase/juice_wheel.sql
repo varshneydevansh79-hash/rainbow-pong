@@ -1,9 +1,6 @@
 -- Wheel of Juice WRLD (8 fixed sectors)
 -- Cost: 125 RC
--- Prizes: Blue/Orange/Green trails (common),
---         Volcano + Enchanted Forest backgrounds (uncommon),
---         Phoenix Rebirth trail + Neon Metropolis + Black Hole backgrounds (rare)
--- Duplicates refund 80% of item price
+-- No temp-table DELETE (avoids "DELETE requires a WHERE clause")
 
 create or replace function public.rp_spin_juice_wheel()
 returns jsonb
@@ -17,12 +14,16 @@ declare
   spin_cost constant bigint := 125;
   total_weight numeric := 0;
   roll numeric;
-  chosen record;
+  running numeric := 0;
   prize_item public.rp_shop_items%rowtype;
   already_owned boolean := false;
   refund bigint := 0;
   new_balance bigint;
   result jsonb;
+  r record;
+  chosen_id uuid;
+  chosen_name text;
+  w numeric;
 begin
   if u is null then
     raise exception 'Log in first';
@@ -37,25 +38,17 @@ begin
     raise exception 'Not enough RC (need 125)';
   end if;
 
-  create temporary table if not exists _wheel_pool (
-    item_id uuid not null,
-    weight numeric not null,
-    label text not null
-  ) on commit drop;
-
-  delete from _wheel_pool;
-
-  -- Fixed 8-item pool by name (case-insensitive). Weights match client wheel.
-  insert into _wheel_pool (item_id, weight, label)
-  select s.id,
+  -- Sum weights for the fixed 8-item pool
+  select coalesce(sum(
     case
       when lower(s.name) in ('blue', 'orange', 'green') then 22
       when lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') then 12
       when lower(s.name) = 'phoenix rebirth' then 4
       when lower(s.name) in ('neon metropolis', 'black hole') then 3
       else 10
-    end,
-    s.name
+    end
+  ), 0)
+  into total_weight
   from rp_shop_items s
   where s.active = true
     and (s.ends_at is null or s.ends_at > now())
@@ -67,25 +60,59 @@ begin
       'neon metropolis', 'black hole'
     );
 
-  select coalesce(sum(weight), 0) into total_weight from _wheel_pool;
   if total_weight <= 0 then
     raise exception 'Wheel prizes are not set up in the shop yet';
   end if;
 
+  -- Weighted pick without temp tables
   roll := random() * total_weight;
+  chosen_id := null;
 
-  select * into chosen
-  from (
-    select *,
-           sum(weight) over (order by item_id, label) as cum
-    from _wheel_pool
-  ) t
-  where cum >= roll
-  order by cum
-  limit 1;
+  for r in
+    select s.id, s.name,
+      case
+        when lower(s.name) in ('blue', 'orange', 'green') then 22
+        when lower(s.name) in ('volcano', 'volcanoe', 'enchanted forest') then 12
+        when lower(s.name) = 'phoenix rebirth' then 4
+        when lower(s.name) in ('neon metropolis', 'black hole') then 3
+        else 10
+      end as weight
+    from rp_shop_items s
+    where s.active = true
+      and (s.ends_at is null or s.ends_at > now())
+      and (not s.limited or coalesce(s.stock_remaining, 0) > 0)
+      and lower(s.name) in (
+        'blue', 'orange', 'green',
+        'volcano', 'volcanoe', 'enchanted forest',
+        'phoenix rebirth',
+        'neon metropolis', 'black hole'
+      )
+    order by s.name
+  loop
+    running := running + r.weight;
+    if chosen_id is null and running >= roll then
+      chosen_id := r.id;
+      chosen_name := r.name;
+    end if;
+  end loop;
 
-  if chosen is null then
-    select * into chosen from _wheel_pool order by weight desc limit 1;
+  -- Fallback: first available item
+  if chosen_id is null then
+    select s.id, s.name into chosen_id, chosen_name
+    from rp_shop_items s
+    where s.active = true
+      and lower(s.name) in (
+        'blue', 'orange', 'green',
+        'volcano', 'volcanoe', 'enchanted forest',
+        'phoenix rebirth',
+        'neon metropolis', 'black hole'
+      )
+    order by s.name
+    limit 1;
+  end if;
+
+  if chosen_id is null then
+    raise exception 'Wheel prizes are not set up in the shop yet';
   end if;
 
   -- Charge 125 RC
@@ -93,7 +120,7 @@ begin
   set balance = balance - spin_cost, updated_at = now()
   where user_id = u;
 
-  select * into prize_item from rp_shop_items where id = chosen.item_id;
+  select * into prize_item from rp_shop_items where id = chosen_id;
 
   already_owned := exists (
     select 1 from rp_inventory where user_id = u and item_id = prize_item.id
@@ -122,8 +149,12 @@ begin
     );
   else
     if prize_item.limited then
-      update rp_shop_items set stock_remaining = stock_remaining - 1 where id = prize_item.id;
+      update rp_shop_items
+      set stock_remaining = stock_remaining - 1
+      where id = prize_item.id
+        and stock_remaining is not null;
     end if;
+
     insert into rp_inventory(user_id, item_id, category, equipped)
     values (u, prize_item.id, prize_item.category, false);
 
