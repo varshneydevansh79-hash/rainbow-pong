@@ -8,8 +8,7 @@
     ? window.supabase.createClient(URL, KEY)
     : null;
 
-  // 8 fixed prizes. Weights = relative chance. Sector size scales with weight.
-  // common ~66%, uncommon ~24%, rare ~10%
+  // 8 fixed prizes. Weights = real odds (server). Visual sectors are equal size.
   const PRIZES = [
     { key: 'blue',        name: 'Blue',              category: 'trail',      rarity: 'common',   weight: 22, emoji: '🔵', color: '#8c929d' },
     { key: 'orange',      name: 'Orange',            category: 'trail',      rarity: 'common',   weight: 22, emoji: '🟠', color: '#8c929d' },
@@ -21,7 +20,7 @@
     { key: 'blackhole',   name: 'Black Hole',        category: 'background', rarity: 'rare',     weight: 3,  emoji: '🕳️', color: '#27cfff' }
   ];
 
-  const TOTAL_WEIGHT = PRIZES.reduce((s, p) => s + p.weight, 0);
+  const SECTOR_DEG = 360 / PRIZES.length; // equal visual slices
 
   const style = document.createElement('style');
   style.textContent = `
@@ -78,13 +77,12 @@
     const cx = size / 2;
     const cy = size / 2;
     const r = size / 2 - 2;
+    const slice = (Math.PI * 2) / PRIZES.length; // equal sectors
 
     ctx.clearRect(0, 0, size, size);
 
     let angle = -Math.PI / 2; // start at top
     for (const prize of PRIZES) {
-      const slice = (prize.weight / TOTAL_WEIGHT) * Math.PI * 2;
-      // sector fill
       ctx.beginPath();
       ctx.moveTo(cx, cy);
       ctx.arc(cx, cy, r, angle, angle + slice);
@@ -95,7 +93,6 @@
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // emoji / preview in middle of slice
       const mid = angle + slice / 2;
       const pr = r * 0.62;
       const px = cx + Math.cos(mid) * pr;
@@ -103,7 +100,7 @@
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(mid + Math.PI / 2);
-      ctx.font = Math.floor(size * 0.09) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
+      ctx.font = Math.floor(size * 0.1) + 'px "Apple Color Emoji","Segoe UI Emoji",sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(prize.emoji, 0, 0);
@@ -112,7 +109,6 @@
       angle += slice;
     }
 
-    // outer ring
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
     ctx.strokeStyle = '#ffe77a';
@@ -120,23 +116,9 @@
     ctx.stroke();
   }
 
-  function pickPrize() {
-    let roll = Math.random() * TOTAL_WEIGHT;
-    for (const p of PRIZES) {
-      roll -= p.weight;
-      if (roll <= 0) return p;
-    }
-    return PRIZES[0];
-  }
-
-  // Cumulative end angles (from top, clockwise) for each prize index
+  // Equal visual sectors: center of sector i is at i*45 + 22.5 degrees from top, clockwise
   function sectorCenterAngle(index) {
-    let start = 0;
-    for (let i = 0; i < index; i++) start += (PRIZES[i].weight / TOTAL_WEIGHT) * 360;
-    const slice = (PRIZES[index].weight / TOTAL_WEIGHT) * 360;
-    // pointer is at top; wheel rotates clockwise in CSS positive rotate
-    // we want the sector center under the pointer
-    return start + slice / 2;
+    return index * SECTOR_DEG + SECTOR_DEG / 2;
   }
 
   function ensureRewardModal() {
@@ -221,7 +203,7 @@
       el(
         'p',
         '',
-        '8 sectors · 125 RC per spin · commons most likely, rares least. Always wins something.'
+        '8 equal sectors · 125 RC per spin · commons most likely, rares least. Always wins something.'
       )
     );
 
@@ -261,7 +243,7 @@
     if (btn) btn.disabled = true;
     if (resultEl) resultEl.textContent = 'Spinning…';
 
-    // Server decides prize + deducts 125 RC (and grants item / refund)
+    // Server rolls with real % odds and deducts 125 RC
     let data;
     try {
       const res = await db.rpc('rp_spin_juice_wheel');
@@ -275,27 +257,23 @@
       return;
     }
 
-    // Map server result to a prize index for animation targeting
+    // Map server prize -> equal visual sector, then animate to land on it
     let prizeIndex = 0;
     const wonName = (data?.item_name || data?.label || '').toLowerCase();
     const found = PRIZES.findIndex(
       (p) =>
         wonName.includes(p.name.toLowerCase()) ||
-        p.name.toLowerCase().includes(wonName) ||
-        (data?.type === 'coins' && false)
+        p.name.toLowerCase().includes(wonName)
     );
     if (found >= 0) prizeIndex = found;
     else {
-      // fallback: pick matching rarity sector or random common
       prizeIndex = PRIZES.findIndex((p) => p.rarity === (data?.rarity || '').toLowerCase());
       if (prizeIndex < 0) prizeIndex = 0;
     }
 
     const prize = PRIZES[prizeIndex];
     const centerDeg = sectorCenterAngle(prizeIndex);
-    // Rotate so sector center lands under top pointer.
-    // CSS rotate is clockwise; pointer is at top.
-    // Final rotation modulo 360 should put centerDeg at top => rotate by (360 - centerDeg)
+    // Pointer at top; rotate wheel so sector center lands under pointer
     const targetMod = (360 - centerDeg + 360) % 360;
     const spins = 5;
     const next = currentRotation + spins * 360 + targetMod - (currentRotation % 360);
